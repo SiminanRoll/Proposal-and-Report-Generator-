@@ -1,3 +1,10 @@
+# v1.3.34
+
+- Preserve Word table paragraphs and inline line breaks in FAR extraction using Mammoth's document-tree hook. Explicit Top Three priorities no longer disappear when a heading and a long explanation share a paragraph.
+- Recognize status-coded GREEN, AMBER/YELLOW and RED priorities, strip status prefixes from client-facing drafts, neutralize common internal retention framing, and propose appropriate review decisions without automatically approving anything. Resolved outcomes retain a stability/verification reminder where relevant.
+- Refresh older cached FAR analyses (including partial analyses) using a parser-version marker. Keep existing reviewed wording, source-local evidence, manual approval, no-FAR omission, and THR score independence.
+- Add a blocking focused FAR regression gate and synthetic Word-document tests for inline breaks, status-coded priorities and client-facing approval/selection.
+
 # v1.3.33
 
 - Align the A360 estimate slide and recap PDF with the official service offering: explicitly cover Wi-Fi, firewalls and network switches; 24/7 security monitoring; encrypted local/cloud backups; covered cloud services; and local consultant planning and budgeting.

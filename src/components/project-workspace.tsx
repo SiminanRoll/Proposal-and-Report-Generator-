@@ -17,6 +17,7 @@ import { withImportedRemoteAccess } from "@/lib/security/remote-access-audit";
 import { FarEvidenceEditor } from "./far-evidence-editor";
 import { FarGenerationReviewDialog } from "./far-generation-review-dialog";
 import { farCandidates, farSourceFile } from "@/lib/far/far-review";
+import { FAR_PARSER_VERSION } from "@/lib/intelligence/browser/far-evidence";
 import { OutcomeExperience } from "./outcome-experience";
 import { OnsitePlanningScheduler } from "./onsite-planning-scheduler";
 import { NewOwnershipExperience } from "./new-ownership-experience";
@@ -289,10 +290,10 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
   async function openFarReviewWithFreshCandidates() {
     const far = farSourceFile(currentProject);
     if (!far) return;
-    // An older upload may contain a valid FAR analysis but zero candidates
-    // because the legacy parser did not understand Word's Top Three Things
-    // tables. Re-read only the locally cached FAR, never unrelated sources.
-    if (farCandidates(currentProject).length > 0) {
+    // Older analyses may be empty OR partially populated. Refresh the active
+    // cached FAR with the current parser version, preserving saved decisions.
+    const parserVersion = far.analysis?.facts.find((fact) => fact.key === "far.parserVersion")?.value;
+    if (parserVersion === FAR_PARSER_VERSION && farCandidates(currentProject).length > 0) {
       setFarReviewPreflightOpen(true);
       return;
     }

@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import mammoth from "mammoth";
-import { extractFarCandidates } from "./far-evidence";
+import { extractFarCandidates, extractFarWordText, FAR_PARSER_VERSION } from "./far-evidence";
 import { remoteAccessFromSpreadsheet, remoteAccessFromText, type RemoteAccessCandidate } from "./remote-access-intake";
 import type { ExtractedFact, FileAnalysis, FindingCandidate, Confidence, IntelligenceCategory } from "@/lib/projects/types";
 import { parseDeviceInventoryExport, parseHuntressReport, parseScalePadReport, type DeviceInventoryExportRow } from "./report-adapters";
@@ -655,8 +655,18 @@ export async function analyzeFile(input: {
   if (extension === "pdf" || input.mimeType === "application/pdf") {
     text = await extractPdfText(input.buffer);
   } else if (extension === "docx" || /wordprocessingml/.test(input.mimeType)) {
-    const result = await mammoth.extractRawText({ arrayBuffer: input.buffer });
-    text = result.value;
+    if (input.expectedKind === "far-brief") {
+      try {
+        text = await extractFarWordText((options) => mammoth.convertToHtml({ arrayBuffer: input.buffer }, options));
+      } catch {
+        // Fall back to readable paragraphs for unusual Word files; no network access.
+        text = "";
+      }
+    }
+    if (!text.trim()) {
+      const result = await mammoth.extractRawText({ arrayBuffer: input.buffer });
+      text = result.value;
+    }
   } else if (extension === "txt" || input.mimeType.startsWith("text/")) {
     text = new TextDecoder("utf-8").decode(input.buffer);
   }
@@ -681,7 +691,7 @@ export async function analyzeFile(input: {
     return {
       sourceType: "far-brief", confidence: "high", title: "FAR / Account Evidence Brief",
       summary: candidates.length ? `${candidates.length} evidence points found. Select and approve what belongs in the client review.` : "FAR attached; add client-safe talking points after reviewing the original.",
-      facts: [fact({ key: "far.candidates", label: "Internal evidence suggestions", value: candidates.map((item) => JSON.stringify(item)), category: "operations", confidence: "medium", sourceFileId: input.fileId, evidence: "Unapproved internal source excerpts; not reportable without human review", requiresConfirmation: true })],
+      facts: [fact({ key: "far.candidates", label: "Internal evidence suggestions", value: candidates.map((item) => JSON.stringify(item)), category: "operations", confidence: "medium", sourceFileId: input.fileId, evidence: "Unapproved internal source excerpts; not reportable without human review", requiresConfirmation: true }), fact({ key: "far.parserVersion", label: "Internal FAR parser version", value: FAR_PARSER_VERSION, category: "operations", confidence: "high", sourceFileId: input.fileId, evidence: "Internal extraction metadata" })],
       findingCandidates: [], highlights: [`${candidates.length} suggested talking points`], warnings: ["Internal preparation only. Names, ticket IDs, sensitive prices and other client details must be removed before approving any text."], rawTextPreview: "", analyzedAt: new Date().toISOString(),
     };
   }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ChangeEvent } from "react";
 import type { FarReviewItem, Project } from "@/lib/projects/types";
-import { applyFarGenerationReview, farCandidates, farReviewEntry, farSourceFile, safeFarClientText } from "@/lib/far/far-review";
+import { applyFarGenerationReview, farCandidateReviewItem, farCandidates, farReviewEntry, farSourceFile, safeFarClientText } from "@/lib/far/far-review";
 import { FAR_PRIORITY_STATUSES } from "@/lib/far/far-priorities";
 import styles from "./far-generation-review-dialog.module.css";
 
@@ -13,23 +13,17 @@ function suggestionsFor(project: Project): DraftItem[] {
   if (!source) return [];
   const candidates: FarReviewItem[] = farCandidates(project)
     .filter((candidate) => candidate.category !== "service-value")
-    .map((candidate) => farReviewEntry(project, candidate.recordId) ?? {
-      id: candidate.recordId,
-      sourceFileId: candidate.sourceFileId,
-      category: candidate.category,
-      clientText: candidate.suggestion,
-      evidence: candidate.evidence,
-      approved: false,
-      priorityStatus: "verify" as const,
-      priorityOwner: "advantage" as const,
-    });
+    .map((candidate) => farReviewEntry(project, candidate.recordId) ?? farCandidateReviewItem(candidate));
   const manual = (project.farReview?.items ?? [])
     .filter((item) => item.sourceFileId === source.id && item.category !== "service-value" && !candidates.some((candidate) => candidate.id === item.id));
   const all = [...candidates, ...manual];
   const order = (item: FarReviewItem) => item.prioritySelected ? 0 : item.approved ? 1 : 2;
   const sorted = all.sort((a, b) => order(a) - order(b));
   const selected = sorted.filter((item) => item.prioritySelected && item.approved && safeFarClientText(item.clientText)).slice(0, 3);
-  const initial = selected.length ? selected.map((item) => item.id) : sorted.filter((item) => safeFarClientText(item.clientText)).slice(0, 3).map((item) => item.id);
+  // Show explicit source priorities even if their wording needs human editing.
+  // The approval gate still rejects unsafe text.
+  const eligible = sorted.filter((item) => item.id.includes(":far_top_") || safeFarClientText(item.clientText));
+  const initial = selected.length ? selected.map((item) => item.id) : eligible.slice(0, 3).map((item) => item.id);
   return sorted.map((item) => ({ ...item, included: initial.includes(item.id) }));
 }
 
