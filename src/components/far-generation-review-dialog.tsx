@@ -118,13 +118,18 @@ export function FarGenerationReviewDialog({
               </select>
             </label>
           </div>
-          <details className={styles.detail}>
-            <summary>Next action and source context <span aria-hidden="true">⌄</span></summary>
+          <details className={styles.detail} open={item.priorityStatus === "resolved" ? true : undefined}>
+            <summary>Resolution, next action and source context <span aria-hidden="true">⌄</span></summary>
             <label className={styles.field}>
               <span>{item.priorityStatus === "resolved" ? "What was resolved?" : "Agreed next action (optional)"}</span>
-              <textarea rows={2} maxLength={210} value={item.priorityStatus === "resolved" ? item.priorityResolutionNote ?? "" : item.priorityNextAction ?? ""}
+              <textarea rows={item.priorityStatus === "resolved" ? 4 : 2} maxLength={item.priorityStatus === "resolved" ? 420 : 210} value={item.priorityStatus === "resolved" ? item.priorityResolutionNote ?? "" : item.priorityNextAction ?? ""}
                 onChange={(event: ChangeEvent<HTMLTextAreaElement>) => updateDraft(item.id, item.priorityStatus === "resolved" ? { priorityResolutionNote: event.target.value } : { priorityNextAction: event.target.value })} />
             </label>
+            {item.priorityStatus === "resolved" && <label className={styles.field}>
+              <span>Follow-up (optional)</span>
+              <textarea rows={2} maxLength={210} value={item.priorityNextAction ?? ""}
+                onChange={(event: ChangeEvent<HTMLTextAreaElement>) => updateDraft(item.id, { priorityNextAction: event.target.value })} />
+            </label>}
             {item.evidence && <p className={styles.evidence}><strong>Internal source context:</strong> {item.evidence}</p>}
           </details>
         </article>)}
