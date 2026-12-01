@@ -27,6 +27,8 @@ jobs:
         run: node --test tests/multi-practice-review.test.mjs
       - name: Preserved OTA historical parsing regression
         run: node --test tests/ota-tracker-logic.test.mjs
+      - name: FAR extraction and review regression gate
+        run: node --test tests/far-top-three-table-parser.test.mjs tests/far-generation-preflight.test.mjs tests/far-top-three-priorities.test.mjs tests/far-word-inline-breaks.test.mjs
       - run: npm run build
       - name: Legacy full suite
         continue-on-error: true

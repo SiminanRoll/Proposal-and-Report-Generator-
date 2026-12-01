@@ -5,6 +5,7 @@ import type { Project, FarReviewItem } from "@/lib/projects/types";
 import type { FarCategory } from "@/lib/intelligence/browser/far-evidence";
 import {
   addFarManualItem,
+  farCandidateReviewItem,
   farCandidates,
   farReviewEntry,
   farSourceFile,
@@ -23,10 +24,7 @@ export function FarEvidenceEditor({ project, onUpdate }: { project: Project; onU
   const candidates = farCandidates(project);
   const manual = (project.farReview?.items ?? []).filter((item) => item.sourceFileId === source.id && item.id.includes(":manual_"));
   const rows: FarReviewItem[] = [
-    ...candidates.map((item) => farReviewEntry(project, item.recordId) ?? {
-      id: item.recordId, sourceFileId: item.sourceFileId, category: item.category,
-      clientText: item.suggestion, evidence: item.evidence, approved: false,
-    }),
+    ...candidates.map((item) => farReviewEntry(project, item.recordId) ?? farCandidateReviewItem(item)),
     ...manual,
   ];
   const approvedCount = rows.filter((item) => item.approved && safeFarClientText(item.clientText)).length;

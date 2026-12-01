@@ -3,6 +3,8 @@
  * review candidates, not publishable assertions. Human selection and editing
  * are mandatory before anything reaches a client presentation or PDF.
  */
+export const FAR_PARSER_VERSION = 2;
+
 export type FarCategory = "service-value" | "open-decision" | "potential-adjustment";
 export interface FarCandidate {
   id: string;
@@ -11,6 +13,9 @@ export interface FarCandidate {
   evidence: string;
   suggestion: string;
   reviewStatus: "documented" | "unconfirmed" | "conditional";
+  sourceStatus?: "GREEN" | "AMBER" | "RED";
+  suggestedPriorityStatus?: "resolved" | "verify" | "plan";
+  suggestedResolutionNote?: string;
 }
 
 function sectionFor(line: string): { category: FarCategory; title: string } | null {
@@ -87,46 +92,127 @@ function isCandidate(category: FarCategory, line: string): boolean {
   return /^(validate|confirm|reconcile|review|retire|reduce|check)\b/i.test(line);
 }
 
-/** Explicitly numbered executive priorities often arrive inside DOCX tables.
- * Mammoth extracts their cell paragraphs as newline-delimited text, not a
- * heading + question-form checklist. Prioritize these documented top-three
- * titles before falling back to section/keyword scanning.
+/** Mammoth's raw-text reader drops Word line breaks (w:br). Read its document
+ * tree through the supported conversion hook instead, preserving paragraph,
+ * table-cell and inline-break boundaries without rendering or loading HTML.
+ */
+interface FarWordNode {
+  type: string;
+  value?: string;
+  children?: FarWordNode[];
+  numbering?: { isOrdered?: boolean; level?: string | number } | null;
+}
+
+export function farWordText(node: FarWordNode): string {
+  if (node.type === "text") return node.value ?? "";
+  if (node.type === "break") return "\n";
+  if (node.type === "tab") return "\t";
+  let ordered = 0;
+  const text = (node.children ?? []).map((child) => {
+    const body = farWordText(child);
+    if (child.type === "paragraph" && child.numbering?.isOrdered &&
+        String(child.numbering.level ?? "0") === "0") {
+      ordered += 1;
+      return /^\s*(?:#?\d{1,2}\s*[.):–—-])/.test(body) ? body : ordered + ". " + body;
+    }
+    if (child.type === "paragraph") ordered = 0;
+    return body;
+  }).join("");
+  return text + (node.type === "paragraph" ? "\n\n" : node.type === "tableCell" || node.type === "tableRow" ? "\n" : "");
+}
+
+export async function extractFarWordText(convert: (options: {
+  includeEmbeddedStyleMap: boolean;
+  transformDocument: (document: FarWordNode) => FarWordNode;
+}) => Promise<unknown>): Promise<string> {
+  let text = "";
+  await convert({
+    includeEmbeddedStyleMap: false,
+    transformDocument(document) {
+      text = farWordText(document);
+      // The document stays local. No HTML, image data or links need rendering.
+      return { ...document, children: [] };
+    },
+  });
+  return text;
+}
+
+type TopItem = { number: number; title: string; details: string[] };
+const topHeading = /^(?:top\s+(?:(?:three|3)\s+)?(?:things|concerns|priorities|findings|issues)|(?:three|3)\s+(?:key\s+)?(?:concerns|priorities|findings|issues))\s*(?:to discuss|for review)?\s*:?\s*$/i;
+const statusPrefix = /^(?:\[\s*)?(GREEN|AMBER|YELLOW|RED)(?:\s*\])?(?=\s|[:–—-]|$)\s*(?:[:–—-]\s*)?/i;
+const topStop = /^(?:executive snapshot|executive summary|status legend|service value(?: and .*)?|technology and lifecycle priorities|prior proposal|verified (?:12\/24-month|active)|role-based action(?: plan|s)?|verification gaps|verification ledger|evidence register|cost and scope review|suggested doctor meeting talk track|current ticket status dashboard|agreement and coverage|client conversation|ticket discovery|prevent recurrence|appendix)\b/i;
+
+function titleAndStatus(raw: string): { title: string; status?: FarCandidate["sourceStatus"] } {
+  const found = statusPrefix.exec(raw.trim());
+  const sourceStatus = found?.[1].toUpperCase();
+  const status = sourceStatus === "YELLOW" ? "AMBER" : sourceStatus as FarCandidate["sourceStatus"];
+  return { title: found ? raw.trim().slice(found[0].length).trim() : raw.trim(), status };
+}
+
+function concisePriorityTitle(title: string): string {
+  // Neutralize common internal account-management framing. Keep the concrete
+  // issue, never copy internal retention strategy into the client-facing draft.
+  let text = title.replace(/^(?:the\s+)?retention\s+(?:concern|risk|priority)\s+is\s+(?:now\s+)?(?:the\s+)?/i, "Review ")
+    .replace(/^(?:the\s+)?retention\s+(?:concern|risk|priority)\s*[:–—-]\s*/i, "Review ")
+    .replace(/\bretention risk\b/gi, "follow-up concern")
+    .replace(/\bretention concern\b/gi, "follow-up concern")
+    .replace(/\s+/g, " ").trim();
+  if (text.length > 165) {
+    const firstSentence = /^(.{12,165}?[.!?])(?:\s|$)/.exec(text)?.[1];
+    if (firstSentence) text = firstSentence;
+    else {
+      const cut = text.slice(0, 165);
+      const lastSpace = cut.lastIndexOf(" ");
+      text = (lastSpace >= 12 ? cut.slice(0, lastSpace) : cut).trim();
+    }
+  }
+  return text;
+}
+
+/** Explicit executive priorities outrank generic keyword suggestions. The
+ * source's color/status is a proposed decision only; approval remains manual.
  */
 function topThreeCandidates(lines: string[]): FarCandidate[] {
-  const heading = lines.findIndex((line) => /^top\s+(?:three|3)\s+(?:things|concerns|priorities|findings|issues)\s*:?$/i.test(line));
+  const heading = lines.findIndex((line) => topHeading.test(line));
   if (heading < 0) return [];
-  type TopItem = { number: number; title: string; details: string[] };
   const items: TopItem[] = [];
   let current: TopItem | null = null;
-  const stop = /^(?:executive snapshot|executive summary|service value(?: and .*)?|technology and lifecycle priorities|prior proposal|verified (?:12\/24-month|active)|role-based action plan|verification gaps|evidence register|cost and scope review|suggested doctor meeting talk track)\b/i;
-  for (const line of lines.slice(heading + 1, heading + 36)) {
-    if (stop.test(line)) break;
-    const numbered = /^([1-3])\s*[.)-]\s*(.*)$/.exec(line);
-    if (numbered) {
-      const number = Number(numbered[1]);
-      if (items.some((item) => item.number === number)) continue;
-      current = { number, title: numbered[2].trim(), details: [] };
+  for (const line of lines.slice(heading + 1, heading + 100)) {
+    if (topStop.test(line) || sectionFor(line)) break;
+    if (/^(?:\[\[PAGE \d+\]\]|page \d+(?: of \d+)?|confidential\b)/i.test(line)) continue;
+    const numbered = /^(?:#\s*)?0?([1-3])\s*(?:[.):–—-]|\t)\s*(.*)$/.exec(line);
+    const statusOnly = !numbered && statusPrefix.test(line);
+    if (numbered || statusOnly && (!current || current.title && current.details.length)) {
+      const number = numbered ? Number(numbered[1]) : items.length + 1;
+      if (number > 3 || items.some((item) => item.number === number)) continue;
+      current = { number, title: numbered ? numbered[2].trim() : line, details: [] };
       items.push(current);
       continue;
     }
     if (!current) continue;
-    // Some Word table cells place the title and explanation on separate runs
-    // inside one paragraph, while others emit one paragraph per line.
     if (!current.title) current.title = line;
+    else if (!titleAndStatus(current.title).title) current.title += " " + line;
     else if (current.details.join(" ").length < 1400) current.details.push(line);
   }
-  return items
-    .filter((item) => item.title.length >= 12 && item.title.length <= 165)
-    .sort((a, b) => a.number - b.number)
-    .slice(0, 3)
-    .map((item) => ({
+  return items.sort((a, b) => a.number - b.number).flatMap((item): FarCandidate[] => {
+    const { title, status } = titleAndStatus(item.title);
+    const suggestion = concisePriorityTitle(title);
+    if (suggestion.length < 12) return [];
+    const evidence = [item.title, ...item.details].join(" ").slice(0, 600);
+    const suggestedPriorityStatus = status === "GREEN" ? "resolved" : status === "RED" ? "plan" : status === "AMBER" ? "verify" : undefined;
+    return [{
       id: "far_top_" + item.number,
-      category: "open-decision" as const,
+      category: "open-decision",
       section: lines[heading],
-      evidence: [item.title, ...item.details].join(" ").slice(0, 600),
-      suggestion: item.title,
-      reviewStatus: "unconfirmed" as const,
-    }));
+      evidence,
+      suggestion,
+      reviewStatus: status === "GREEN" ? "documented" : "unconfirmed",
+      ...(status ? { sourceStatus: status, suggestedPriorityStatus } : {}),
+      ...(status === "GREEN" ? { suggestedResolutionNote: /monitor|stabilit|normal use|recurrence/i.test(evidence)
+        ? "The FAR reports a fix or working state; confirm continued stability."
+        : "The FAR reports a fix or working state; confirm the current outcome." } : {}),
+    }];
+  }).slice(0, 3);
 }
 
 export function extractFarCandidates(text: string): FarCandidate[] {

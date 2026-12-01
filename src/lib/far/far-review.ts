@@ -43,6 +43,17 @@ export function farReviewEntry(project: Project, candidateId: string): FarReview
   return project.farReview?.items.find((item) => item.id === candidateId);
 }
 
+/** Proposed source decisions are editable and never constitute approval. */
+export function farCandidateReviewItem(candidate: FarCandidate & { sourceFileId: string; recordId: string }): FarReviewItem {
+  return {
+    id: candidate.recordId, sourceFileId: candidate.sourceFileId, category: candidate.category,
+    clientText: candidate.suggestion, evidence: candidate.evidence, approved: false,
+    priorityStatus: candidate.suggestedPriorityStatus ?? "verify",
+    priorityOwner: "advantage",
+    priorityResolutionNote: candidate.suggestedResolutionNote,
+  };
+}
+
 export function updateFarReviewItem(project: Project, item: FarReviewItem): Project {
   const current = Array.isArray(project.farReview?.items) ? project.farReview.items : [];
   const next = [...current.filter((row) => row.id !== item.id), item];
