@@ -83,8 +83,10 @@ test("PDF contains safe action owners and outcomes but no unapproved or internal
   assert.equal((html.match(/background:linear-gradient\(135deg,#f8fcff/g) ?? []).length, 3);
   assert.match(html, /Top priorities &amp; agreed actions/);
   assert.match(html, /Client · Target 2027-02-01/);
-  assert.match(html, /Reported resolved/);
-  assert.match(html, /Technical verification pending/);
+  assert.match(html, /Already resolved/);
+  assert.match(html, /What was fixed/);
+  assert.match(html, /Client reports UPS already replaced/);
+  assert.doesNotMatch(html, /Technical verification pending|FAR-informed|THR score|Not separately scored/);
   assert.match(html, /Future review/);
   assert.doesNotMatch(html, /Unapproved account material|Potentially sensitive internal source|Internal inventory planning note/);
   assert.equal(pdfModule.farPriorityActionPlanHtml({ ...updated, type: "prospect-proposal" }), "");
@@ -101,6 +103,6 @@ test("one Top 3 slide comes after budget, before recap; review and export retain
   assert.match(report, /printFarPriorities/);
   assert.doesNotMatch(report, /printFarReview/);
   assert.match(budget, /pdf-far-priority-page/);
-  assert.equal(JSON.parse(read("../package.json")).version, "1.3.34");
-  assert.equal(JSON.parse(read("../package-lock.json")).version, "1.3.34");
+  assert.equal(JSON.parse(read("../package.json")).version, "1.3.35");
+  assert.equal(JSON.parse(read("../package-lock.json")).version, "1.3.35");
 });

@@ -40,7 +40,16 @@ export function safeFarClientText(value: string): boolean {
 }
 
 export function farReviewEntry(project: Project, candidateId: string): FarReviewItem | undefined {
-  return project.farReview?.items.find((item) => item.id === candidateId);
+  const saved = project.farReview?.items.find((item) => item.id === candidateId);
+  if (!saved || !/^The FAR reports a fix or working state; confirm (?:continued stability|the current outcome)\.$/.test(saved.priorityResolutionNote ?? "")) return saved;
+  // Replace only the known legacy generated placeholder. Preserve all
+  // presenter-written wording, statuses, and selections.
+  const fresh = farCandidates(project).find((item) => item.recordId === candidateId);
+  const note = fresh?.suggestedResolutionNote;
+  return { ...saved,
+    priorityResolutionNote: note && !/^The FAR reports a fix or working state/.test(note) ? note : undefined,
+    priorityNextAction: saved.priorityNextAction ?? fresh?.suggestedNextAction,
+  };
 }
 
 /** Proposed source decisions are editable and never constitute approval. */
@@ -50,7 +59,8 @@ export function farCandidateReviewItem(candidate: FarCandidate & { sourceFileId:
     clientText: candidate.suggestion, evidence: candidate.evidence, approved: false,
     priorityStatus: candidate.suggestedPriorityStatus ?? "verify",
     priorityOwner: "advantage",
-    priorityResolutionNote: candidate.suggestedResolutionNote,
+    priorityResolutionNote: candidate.suggestedResolutionNote && !/^The FAR reports a fix or working state/.test(candidate.suggestedResolutionNote) ? candidate.suggestedResolutionNote : undefined,
+    priorityNextAction: candidate.suggestedNextAction,
   };
 }
 

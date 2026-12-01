@@ -57,7 +57,8 @@ test("real Mammoth DOCX extraction preserves inline breaks lost by the raw-text 
   assert.deepEqual(found.map((item) => item.suggestion), expected);
   assert.deepEqual(found.map((item) => item.sourceStatus), ["GREEN", "AMBER", "RED"]);
   assert.deepEqual(found.map((item) => item.suggestedPriorityStatus), ["resolved", "verify", "plan"]);
-  assert.match(found[0].suggestedResolutionNote, /continued stability/);
+  assert.match(found[0].suggestedResolutionNote, /corrected the configuration and confirmed normal operation/);
+  assert.equal(found[0].suggestedNextAction, "Continue monitoring to confirm stability.");
   assert.ok(found.every((item) => !item.evidence.includes("INTERNAL ONLY: next section")));
   assert.ok(found.every((item) => item.evidence.includes("internal") || item.evidence.includes("Internal") || item.evidence.includes("supporting context")));
   assert.ok(found.every((item) => review.safeFarClientText(item.suggestion)));
@@ -80,7 +81,8 @@ test("explicit priorities remain source-bound and unapproved until review; resol
   const top = priorities.farTopPriorities(approved);
   assert.deepEqual(top.map((row) => row.clientText), expected);
   assert.deepEqual(top.map((row) => row.priorityStatus), ["resolved", "verify", "plan"]);
-  assert.match(priorities.priorityActionSummary(top[0]), /continued stability/);
+  assert.match(priorities.priorityActionSummary(top[0]), /corrected the configuration and confirmed normal operation/);
+  assert.equal(top[0].priorityNextAction, "Continue monitoring to confirm stability.");
   assert.deepEqual(priorities.farTopPriorities({ ...approved, sources: [] }), []);
   assert.deepEqual(priorities.farTopPriorities(review.applyFarGenerationReview(approved, [], true)), []);
 });

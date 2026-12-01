@@ -1,5 +1,5 @@
 import type { FarReviewItem, Project } from "@/lib/projects/types";
-import { farPresentationItems, farSourceFile, safeFarClientText } from "./far-review";
+import { farPresentationItems, farReviewEntry, farSourceFile, safeFarClientText } from "./far-review";
 
 export type FarPriorityStatus = NonNullable<FarReviewItem["priorityStatus"]>;
 
@@ -39,7 +39,8 @@ export function farTopPriorities(project: Project): FarReviewItem[] {
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).slice(0, 3);
+  }).slice(0, 3).map((item) => /^The FAR reports a fix or working state; confirm (?:continued stability|the current outcome)\.$/.test(item.priorityResolutionNote ?? "")
+    ? farReviewEntry(project, item.id) ?? item : item);
 }
 
 export function farPriorityEligibleCount(project: Project): number {
@@ -47,17 +48,17 @@ export function farPriorityEligibleCount(project: Project): number {
   return [...groups["open-decision"], ...groups["potential-adjustment"]].length;
 }
 
-export function safeFarActionText(value: string): string {
+export function safeFarActionText(value: string, maxLength = 210): string {
   const text = value.trim().replace(/\s+/g, " ");
-  if (text.length < 6 || text.length > 210 || /@|\$\s*\d|\b(?:ticket|case|agreement|company|contact)\s*#?\d+|\bconfidential\b|\b(?:dr|mr|ms|mrs)\.\s+\w+/i.test(text)) return "";
+  if (text.length < 6 || text.length > maxLength || /\b(?:FAR|THR)\b/.test(text) || /\b(?:internal only|retention risk|retention concern|password|credential|product key|private IP)\b/i.test(text) || /\b(?:\d{1,3}\.){3}\d{1,3}\b/.test(text) || /@|\$\s*\d|\b(?:ticket|case|agreement|company|contact)\s*#?\d+|\bconfidential\b|\b(?:dr|mr|ms|mrs)\.\s+\w+/i.test(text)) return "";
   return text;
 }
 
 export function priorityActionSummary(item: FarReviewItem): string {
   const custom = safeFarActionText(item.priorityNextAction ?? "");
-  const resolved = safeFarActionText(item.priorityResolutionNote ?? "");
+  const resolved = safeFarActionText(item.priorityResolutionNote ?? "", 420);
   const status = farPriorityStatus(item);
-  if (status === "resolved") return resolved || "Reported resolved; confirm the current technical evidence.";
+  if (status === "resolved") return resolved || "Resolution details to be confirmed.";
   if (status === "later") return custom || "Revisit at the next technology review.";
   return custom || (status === "verify" ? "Confirm whether this is still an active concern." : "Agree on scope, timing, and the next action.");
 }

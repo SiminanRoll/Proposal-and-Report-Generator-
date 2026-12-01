@@ -3,7 +3,7 @@
  * review candidates, not publishable assertions. Human selection and editing
  * are mandatory before anything reaches a client presentation or PDF.
  */
-export const FAR_PARSER_VERSION = 2;
+export const FAR_PARSER_VERSION = 3;
 
 export type FarCategory = "service-value" | "open-decision" | "potential-adjustment";
 export interface FarCandidate {
@@ -16,6 +16,7 @@ export interface FarCandidate {
   sourceStatus?: "GREEN" | "AMBER" | "RED";
   suggestedPriorityStatus?: "resolved" | "verify" | "plan";
   suggestedResolutionNote?: string;
+  suggestedNextAction?: string;
 }
 
 function sectionFor(line: string): { category: FarCategory; title: string } | null {
@@ -169,6 +170,47 @@ function concisePriorityTitle(title: string): string {
   return text;
 }
 
+/** Extract affirmative corrective actions and observed results, not internal
+ * provenance, hypotheses, or instructions. This is a presenter-reviewed draft:
+ * if the text does not establish a specific fix, leave the field empty.
+ */
+function resolutionDraft(details: string[]): { suggestedResolutionNote?: string; suggestedNextAction?: string } {
+  const body = details.join(" ").replace(/\s+/g, " ").trim();
+  const sentences = body.split(/(?<=[.!?])\s+(?=[A-Z0-9])/).map((s) => s.trim()).filter(Boolean);
+  const action = /\b(?:corrected|repaired|fixed|restored|added|reset|reconfigured|configured|replaced|reinstalled|removed|updated|enabled|disabled|resolved|remediated|reconnected|recovered|adjusted|renewed|restarted|recreated|reassigned|re-established|applied|installed|completed)\b/i;
+  const outcome = /\b(?:confirmed|verified|validated|tested|reported|observed)\b.{0,180}\b(?:working|restored|available|accessible|successful|normal|could|resolved|operational|functioning|passed|correctly)\b/i;
+  const uncertain = /\b(?:not|never|unable|unresolved|unsuccessful|failed to|could not|did not|no fix|not yet|may|might|would|should|will|needs? to|planned to|suspected|proposed|attempted|recommended|pending)\b/i;
+  function clientSentence(raw: string): string {
+    let s = raw.replace(/^(?:He|She|They|[A-Z][a-z'’-]+\s+[A-Z][a-z'’-]+)\s+(?=(?:corrected|repaired|fixed|restored|added|reset|reconfigured|configured|replaced|reinstalled|removed|updated|enabled|disabled|resolved|remediated|reconnected|recovered|adjusted|renewed|restarted|recreated|reassigned|applied|installed|completed)\b)/, "Our team ")
+      .replace(/^(?:The office|The practice|The client|The customer)\s+(?=confirmed|verified|reported)/i, "Your team ")
+      .replace(/\bownership\/permissions\b/gi, "ownership and permissions")
+      .replace(/\bpreviously inaccessible patients were working\b/gi, "previously inaccessible patient records could be accessed");
+    // Preserve context for a path-format correction without exposing a device ID.
+    const pathContext = /\bmissing (?:trailing )?slash in (?:the )?([^.!?;]{3,90}?)(?: on [A-Z0-9_-]+)?[.!?]/.exec(body);
+    if (pathContext && /added the missing slash\b/i.test(s)) {
+      s = s.replace(/added the missing slash\b/i, "added the missing slash in the " + pathContext[1].trim());
+    }
+    s = s.replace(/\s+/g, " ").trim();
+    if (s.length < 12 || s.length > 420 || /\b(?:FAR|THR)\b/.test(s) ||
+      /@|\$\s*\d|\b(?:ticket|case|agreement|company|contact)\s*#?\s*\d+|\b(?:confidential|internal only|retention risk|retention concern|password|credential|product key|private IP)\b|\b(?:dr|mr|ms|mrs)\.\s+\w+|\b(?:\d{1,3}\.){3}\d{1,3}\b/i.test(s)) return "";
+    return /[.!?]$/.test(s) ? s : s + ".";
+  }
+  const positive = sentences.filter((s) => !uncertain.test(s) && !/\b(?:hypothesis|theory|suspect|unsuccessful|no improvement|without resolving|without resolution)\b/i.test(s));
+  const fixes = positive.filter((s) => action.test(s)).map(clientSentence).filter(Boolean);
+  const confirmations = positive.filter((s) => outcome.test(s)).map(clientSentence).filter(Boolean);
+  const combined: string[] = [];
+  // A confirmation without an actual described action can still document
+  // a verified outcome, but never turn a proposed fix into a completed one.
+  for (const s of [...fixes, ...confirmations]) {
+    if (!combined.includes(s) && [...combined, s].join(" ").length <= 420) combined.push(s);
+  }
+  const monitor = sentences.find((s) => /\b(?:monitoring remains|continue monitoring|continued monitoring|monitor for recurrence|confirm (?:continued |long-term )?stability)\b/i.test(s) && !/\b(?:not|no longer)\b/i.test(s));
+  return {
+    ...(combined.length ? { suggestedResolutionNote: combined.join(" ") } : {}),
+    ...(monitor ? { suggestedNextAction: "Continue monitoring to confirm stability." } : {}),
+  };
+}
+
 /** Explicit executive priorities outrank generic keyword suggestions. The
  * source's color/status is a proposed decision only; approval remains manual.
  */
@@ -208,9 +250,7 @@ function topThreeCandidates(lines: string[]): FarCandidate[] {
       suggestion,
       reviewStatus: status === "GREEN" ? "documented" : "unconfirmed",
       ...(status ? { sourceStatus: status, suggestedPriorityStatus } : {}),
-      ...(status === "GREEN" ? { suggestedResolutionNote: /monitor|stabilit|normal use|recurrence/i.test(evidence)
-        ? "The FAR reports a fix or working state; confirm continued stability."
-        : "The FAR reports a fix or working state; confirm the current outcome." } : {}),
+      ...(status === "GREEN" ? resolutionDraft(item.details) : {}),
     }];
   }).slice(0, 3);
 }
