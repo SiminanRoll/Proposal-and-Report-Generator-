@@ -18,7 +18,7 @@ const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (charact
 
 /** A reference, not a completed insurance application or an assurance of service coverage. */
 export function securityControlsGuideHtml(project: Project, footer: string): string {
-  if (project.type !== "client-report" || !project.hipaa.enabled) return "";
+  if (project.type !== "client-report" || project.includeCyberInsuranceReference !== true) return "";
   const cards = CONTROLS.map((control, index) =>
     '<article class="pdf-controls-guide-card">' +
       '<div class="pdf-controls-guide-title"><b>' + String(index + 1).padStart(2, "0") + '</b><h3>' + escapeHtml(control.title) + '</h3></div>' +

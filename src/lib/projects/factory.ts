@@ -92,6 +92,7 @@ export function createProject(input: {
     reviewOutcome: input.reviewOutcome ? normalizeReviewOutcome(input.reviewOutcome) : emptyReviewOutcome(),
     signature: { status: input.type === "client-report" ? "not-required" : "draft", signerName: "", signerTitle: "", acceptedTerms: false, signedAt: "" },
     hipaa: emptyHipaaAssessment(),
+    includeCyberInsuranceReference: false,
     handoff: { status: "not-ready", notes: "" },
   };
   const withCompliance = enableHipaaAssessment(project);

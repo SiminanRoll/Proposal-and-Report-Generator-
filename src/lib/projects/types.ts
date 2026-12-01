@@ -461,6 +461,8 @@ export interface Project {
     signedAt: string;
   };
   hipaa: HipaaAssessment;
+  /** Optional reference sheet, independent of the security assessment. */
+  includeCyberInsuranceReference?: boolean;
   remoteAccessAudit?: RemoteAccessAudit;
   farReview?: FarReview;
   handoff: {

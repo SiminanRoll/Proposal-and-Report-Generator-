@@ -1,3 +1,7 @@
+# Unreleased
+
+- Make the cyber insurance questionnaire reference page an explicit, saved, default-off option in the THR security workspace. The complete supplemental page is included only when selected, independently of security findings and the safeguards review. Legacy reports default to omission on regeneration; previously downloaded PDFs remain unchanged.
+
 # v1.3.34
 
 - Preserve Word table paragraphs and inline line breaks in FAR extraction using Mammoth's document-tree hook. Explicit Top Three priorities no longer disappear when a heading and a long explanation share a paragraph.

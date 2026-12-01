@@ -121,8 +121,13 @@ export function HipaaReadiness({ project, onUpdate, onToggle, initialOpen = fals
   }
 
 
+  const insuranceReferenceOption = project.type === "client-report" && !project.newOwnership?.enabled ? <div className="hipaa-insurance-reference-option">
+    <label className="hipaa-report-toggle"><input type="checkbox" checked={project.includeCyberInsuranceReference === true} onChange={(event: ChangeEvent<HTMLInputElement>) => onUpdate({ ...project, includeCyberInsuranceReference: event.target.checked, updatedAt: new Date().toISOString() })} /> Include cyber insurance questionnaire reference</label>
+    <small className="hipaa-disclaimer-short">Adds the optional reference sheet to the finished PDF. It is general questionnaire guidance, not a security assessment result.</small>
+  </div> : null;
+
   if (!project.hipaa.enabled) return <section className="workspace-card hipaa-invite hipaa-disabled">
-    <div><span className="section-kicker"><SparkIcon /> Workspace option</span><h2>Security Safeguards Review is off</h2><p>Enable the technology safeguards conversation for any industry, including account access, MFA, backup coverage and device protection.</p><small className="hipaa-disclaimer-short">When off, the security questionnaire is omitted. Existing answers are retained if you enable it again.</small></div>
+    <div><span className="section-kicker"><SparkIcon /> Workspace option</span><h2>Security Safeguards Review is off</h2><p>Enable the technology safeguards conversation for any industry, including account access, MFA, backup coverage and device protection.</p><small className="hipaa-disclaimer-short">When off, the security questionnaire is omitted. Existing answers are retained if you enable it again.</small>{insuranceReferenceOption}</div>
     <div className="hipaa-invite-actions"><label className="workspace-toggle"><input type="checkbox" checked={false} onChange={() => { onToggle(true); setOpen(true); }} /><span aria-hidden="true" /><b>Include Security Review</b></label><button className="button primary" type="button" onClick={() => { onToggle(true); setOpen(true); }}>Enable Security Review <ArrowIcon /></button></div>
   </section>;
 
@@ -132,6 +137,7 @@ export function HipaaReadiness({ project, onUpdate, onToggle, initialOpen = fals
       <div className="hipaa-score-ring"><strong>{score.assessedQuestionCount}</strong><span>answers reviewed</span><small>{score.completionPercentage}% of applicable checks</small></div>
       <div className="hipaa-module-actions"><label className="workspace-toggle"><input type="checkbox" checked onChange={(event: ChangeEvent<HTMLInputElement>) => onToggle(event.target.checked)} /><span aria-hidden="true" /><b>Include Security Review</b></label><button className="button primary" type="button" onClick={() => setOpen((value) => !value)}>{open ? "Close review" : "Review questions"} <ArrowIcon /></button></div>
     </div>
+    {insuranceReferenceOption}
     <div className="hipaa-category-strip">{Object.entries(score.categories).map(([category, value]) => <span key={category}><strong>{value}%</strong><small>{category.replace(" Safeguards", "")}</small></span>)}<span className="hipaa-confirmed-score"><strong>{score.assessedQuestionCount}</strong><small>Questions answered</small></span></div>
     {open && <div className="hipaa-review-panel">
       <section className="hipaa-handoff-card"><div><span className="section-kicker">Finished PDF follow-up</span><h3>{score.notYetAssessedCount ? "Unanswered questions need follow-up owners." : "The security conversation is complete."}</h3><p>{score.notYetAssessedCount ? "Choose who will verify each open question. Only those assigned to the client appear as fill-in fields in the finished PDF; Advantage-owned items stay on our follow-up list." : "No fill-in follow-ups are needed unless a question is reopened or changed to Not sure."}</p></div><div><strong>{score.notYetAssessedCount}</strong><span>{score.notYetAssessedCount === 1 ? "question for follow-up" : "questions for follow-up"}</span><small>{clientFollowUpCount} client fill-in question{clientFollowUpCount === 1 ? "" : "s"} in the PDF</small></div></section>
