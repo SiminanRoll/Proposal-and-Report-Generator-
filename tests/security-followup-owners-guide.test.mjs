@@ -20,7 +20,7 @@ async function loadTs(path) {
 
 test("THR PDF has concise 10-card insurance guide in interior-page format", async () => {
   const { securityControlsGuideHtml, SECURITY_CONTROLS_GUIDE_CSS } = await loadTs("../src/lib/outcomes/security-controls-guide.ts");
-  const project = { type: "client-report", hipaa: { enabled: true } };
+  const project = { type: "client-report", hipaa: { enabled: true }, includeCyberInsuranceReference: true };
   const html = securityControlsGuideHtml(project, '<footer class="pdf-page-footer">footer</footer>');
   assert.match(html, /pdf-page pdf-controls-guide/);
   assert.match(html, /class="pdf-section-header"/);
@@ -30,7 +30,11 @@ test("THR PDF has concise 10-card insurance guide in interior-page format", asyn
   assert.match(html, /Before you check Yes/);
   assert.match(html, /active agreement/);
   assert.match(SECURITY_CONTROLS_GUIDE_CSS, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.equal(securityControlsGuideHtml({ ...project, hipaa: { enabled: false } }, "footer"), "");
+  assert.equal(securityControlsGuideHtml({ ...project, hipaa: { enabled: false } }, '<footer class="pdf-page-footer">footer</footer>'), html, "The supplemental sheet is independent of the assessment");
+  assert.equal(securityControlsGuideHtml({ ...project, includeCyberInsuranceReference: false }, "footer"), "");
+  assert.equal(securityControlsGuideHtml({ type: "client-report", hipaa: { enabled: true } }, "footer"), "", "Legacy saved reports opt out until explicitly selected");
+  assert.equal(securityControlsGuideHtml({ ...project, includeCyberInsuranceReference: "true" }, "footer"), "", "Only an explicit boolean opt-in is accepted");
+  assert.equal((html.match(/data-pdf-page="true"/g) ?? []).length, 1);
   assert.equal(securityControlsGuideHtml({ ...project, type: "prospect-proposal" }, "footer"), "");
 });
 
@@ -89,4 +93,27 @@ test("presentation and back-office editor offer owner choices and editable next 
   assert.match(facing, /needsSecurityFollowUp\(answer\)/);
   assert.match(facing, /Advantage will verify: /);
   assert.match(facing, /Client will confirm: /);
+});
+
+test("insurance reference option is persisted independently and used by the shared PDF pipeline", () => {
+  const types = read("../src/lib/projects/types.ts");
+  const factory = read("../src/lib/projects/factory.ts");
+  const store = read("../src/lib/projects/store.ts");
+  const schema = JSON.parse(read("../schemas/project.schema.json"));
+  const preview = read("../src/components/project-pdf-editor-page-client.tsx");
+  const workspace = read("../src/components/project-workspace.tsx");
+  assert.match(types, /includeCyberInsuranceReference\?: boolean/);
+  assert.match(factory, /includeCyberInsuranceReference: false/);
+  assert.match(store, /includeCyberInsuranceReference: false/);
+  assert.equal((store.match(/includeCyberInsuranceReference: project\.includeCyberInsuranceReference === true/g) ?? []).length, 2);
+  assert.equal(schema.properties.includeCyberInsuranceReference.type, "boolean");
+  assert.equal(schema.properties.includeCyberInsuranceReference.default, false);
+  assert.equal(schema.required.includes("includeCyberInsuranceReference"), false);
+  assert.match(editor, /checked=\{project\.includeCyberInsuranceReference === true\}/);
+  assert.match(editor, /onUpdate\(\{ \.\.\.project, includeCyberInsuranceReference: event\.target\.checked/);
+  assert.equal((editor.match(/\{insuranceReferenceOption\}/g) ?? []).length, 2);
+  assert.match(workspace, /<HipaaReadiness project=\{currentProject\} onUpdate=\{update\}/);
+  assert.match(workspace, /saveProject\(next\)/);
+  assert.match(preview, /prepareFillableClientPdfHtml\(outcomeHtml\(project\), title, overrides\)/);
+  assert.match(pdf, /downloadFillableClientPdf\(outcomeHtml\(project, options\)/);
 });

@@ -386,6 +386,11 @@
     "handoff": {
       "type": "object"
     },
+    "includeCyberInsuranceReference": {
+      "type": "boolean",
+      "default": false,
+      "description": "Include the optional cyber insurance questionnaire reference in the Technology Health Review PDF."
+    },
     "hipaa": {
       "type": "object",
       "additionalProperties": false,
