@@ -175,9 +175,9 @@ async function verify() {
     await page.getByRole("button", { name: "Copy notes" }).click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), handoff);
     await disclosure("Consultant notes").click();
-    const standalone = await download(page, page.getByRole("button", { name: "Download PDF" }), "server-retirement.pdf");
+    const standalone = await download(page, page.getByRole("button", { name: "Download SE brief" }), "server-retirement.pdf");
     assert.ok(standalone.toString("ascii", 0, 5) === "%PDF-");
-    assert.equal((standalone.toString("latin1").match(/\/Type \/Page\b/g) || []).length, 5);
+    assert.equal((standalone.toString("latin1").match(/\/Type \/Page\b/g) || []).length, 1);
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("link", { name: /Example Office/ }).click();
     await pageHeading(page, "What still runs on your server?");
@@ -207,7 +207,7 @@ async function verify() {
       recommendations: [{ id: "fixture", title: "Review again", clientValue: "Follow up." }],
       intelligence: { ...project.intelligence, facts: [{ id: "fixture", key: "huntress.eventsAnalyzed", label: "Events", value: 10, confidence: "high", category: "security", sourceFileId: "fixture", evidence: "Synthetic data" }] },
     };
-    delete thr.serverRetirement;
+    thr.serverRetirement = { direction: "cloud", engineeringNotes: "Verify the legacy archive in Engineering." };
     await page.evaluate(([key, records]) => localStorage.setItem(key, JSON.stringify(records)), [storageKey, [project, thr]]);
     const reviewUrl = origin + "/project/?id=synthetic-thr";
     await page.goto(reviewUrl);
@@ -229,19 +229,18 @@ async function verify() {
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await pageHeading(page, "Keep a server or move to the cloud?");
     await page.getByRole("button", { name: "Close", exact: true }).click();
+    const internal = await download(page, page.getByRole("button", { name: "Download SE brief" }), "thr-internal-se-brief.pdf");
+    assert.equal((internal.toString("latin1").match(/\/Type \/Page\b/g) || []).length, 1);
     const included = await download(page, page.getByRole("button", { name: "Download PDF", exact: true }), "thr-with-retirement.pdf");
     const pageCount = (pdf) => (pdf.toString("latin1").match(/\/Type \/Page\b/g) || []).length;
     await page.goto(origin + "/project/pdf-editor/?id=synthetic-thr");
     const preview = page.frameLocator("iframe.pdf-editor-frame");
-    await preview.getByRole("heading", { name: "Application worksheet" }).waitFor({ state: "attached" });
-    assert.equal(await preview.locator(".sr-pdf").count(), 5);
-    assert.ok((await preview.locator(".sr-pdf").allTextContents()).join(" ").includes("Example on-premises host"));
-    assert.ok((await preview.locator(".sr-pdf").allTextContents()).join(" ").includes("Server still required"));
-    const closing = preview.locator(".sr-pdf").last();
-    const recap = await closing.textContent();
-    assert.ok(recap.includes("Your next step") && recap.includes("Still deciding"));
-    assert.doesNotMatch(recap, /Questions for Engineering|areas reviewed|Ready for Engineering review/);
-    await preview.locator(".sr-pdf").nth(1).screenshot({ path: path.join(output, "thr-pdf-worksheet.png") });
+    await preview.getByRole("heading", { name: "Your next step" }).waitFor({ state: "attached" });
+    assert.equal(await preview.locator(".sr-pdf").count(), 1);
+    const recap = await preview.locator(".sr-pdf").textContent();
+    assert.ok(recap.includes("Plan to retire server"));
+    assert.doesNotMatch(recap, /Example on-premises host|legacy archive|Internal|Systems Engineering/);
+    await preview.locator(".sr-pdf").screenshot({ path: path.join(output, "thr-pdf-outcome.png") });
     await page.goto(reviewUrl);
     await toggle.uncheck();
     await page.reload();
@@ -251,7 +250,7 @@ async function verify() {
     assert.equal(await nav.getByRole("button", { name: "Server retirement", exact: true }).count(), 0);
     await page.getByRole("button", { name: "Close", exact: true }).click();
     const excluded = await download(page, page.getByRole("button", { name: "Download PDF", exact: true }), "thr-without-retirement.pdf");
-    assert.equal(pageCount(included) - pageCount(excluded), 5);
+    assert.equal(pageCount(included) - pageCount(excluded), 1);
     await toggle.check();
     await page.getByRole("button", { name: "Open server worksheet" }).click();
     await topics.getByRole("button", { name: "3D imaging", exact: true }).click();

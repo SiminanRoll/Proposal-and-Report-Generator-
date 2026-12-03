@@ -81,7 +81,18 @@ test("client-entered inventory values are escaped and no private sync is needed"
   assert.match(exportHtml, /cpu: compactCpuModel\(device\.cpu\)/);
   assert.match(exportHtml, /ram: compactRam\(device\.ram\)/);
   assert.doesNotMatch(html, /<Front Desk>|EQUIPMENT <1>/);
-  assert.match(exportHtml, /sortLifecycleDevicesByPriority\(lifecycleDevices\(project\)\)\.map/);
-  assert.match(exportHtml, /clientInventoryPdfPages\(inventoryPdfRows, pdfFooter\)/);
+  assert.match(exportHtml, /sortLifecycleDevicesByPriority\(devices\)\.map/);
+  assert.match(exportHtml, /clientInventoryPdfPages\(inventoryPdfRows\(project, lifecycleDevices\(project\)\), pdfFooter\)/);
   assert.match(exportHtml, /\$\{printInventory\}/);
+});
+test("standalone equipment PDF retains decisions, client identity and every device exactly once", () => {
+  const html = renderer.clientInventoryPdfPages([item(1), item(2, {reviewState:"retire"}), item(3, {reviewState:"remove"})], footer, {client:"Example & Co."});
+  assert.match(html, /Inventory Report/);
+  assert.match(html, /Example &amp; Co./);
+  assert.equal((html.match(/data-inventory-device="true"/g) || []).length, 3);
+  assert.match(html, /data-review="retire"/);
+  assert.match(html, /data-review="remove"/);
+  assert.match(html, /1<\/strong>To retire/);
+  assert.match(html, /1<\/strong>To remove/);
+  assert.doesNotMatch(html, /Technology Health Review|Plan \/ review<\/span>/);
 });

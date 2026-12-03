@@ -29,5 +29,5 @@ test("JSON schema is versioned and disallows unknown root fields", () => {
   const schema = JSON.parse(fs.readFileSync(new URL("../schemas/project.schema.json", import.meta.url), "utf8"));
   assert.equal(schema.properties.schemaVersion.const, 2);
   assert.equal(schema.additionalProperties, false);
-  assert.deepEqual(schema.properties.type.enum, ["client-report", "prospect-proposal", "legacy-modernization", "server-retirement"]);
+  assert.deepEqual(schema.properties.type.enum, ["client-report", "prospect-proposal", "legacy-modernization", "server-retirement", "inventory-report"]);
 });

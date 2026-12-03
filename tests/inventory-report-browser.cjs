@@ -1,0 +1,132 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const origin = "http://127.0.0.1:4173";
+const output = path.resolve("artifacts/server-retirement");
+const storageKey = "advantage.proposal-report-generator.projects.v2";
+const csv = [
+  "Device Name,Device Type,Manufacturer,Model,Serial Number,Operating System,Age,Location,Primary User",
+  "DEMO-FRONT,Workstation,Dell,OptiPlex 7010,SYN-FONT,Windows 11 Pro,3,Front Desk,Reception",
+  "DEMO-IMAGING,Workstation,Lenovo,ThinkCentre,SYN-IMAGE,Windows 10 Pro,8,Imaging,Imaging",
+  "DEMO-SPARE,Workstation,HP,ProDesk,SYN-SPARE,Windows 11 Pro,2,Office,Office",
+].join("\n");
+
+async function verify() {
+  await fs.mkdir(output, { recursive: true });
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("dialog", async dialog => { errors.push(dialog.message()); await dialog.dismiss(); });
+  try {
+    await page.goto(origin + "/generator/");
+    await page.getByRole("link", { name: /Inventory Report/ }).click();
+    await page.getByLabel("Inventory source").selectOption("upload");
+    await page.getByLabel("Client name", { exact: true }).fill("Inventory Review Walkthrough");
+    const picker = page.getByLabel("Device spreadsheet or ScalePad PDF");
+    await picker.setInputFiles({ name: "empty.csv", mimeType: "text/csv", buffer: Buffer.from("Name,Other\nA,B") });
+    await page.getByRole("button", { name: "Open inventory" }).click();
+    await page.getByRole("alert").filter({ hasText: /no identifiable device rows/ }).waitFor();
+    await picker.setInputFiles({ name: "sample-devices.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+    await page.getByRole("button", { name: "Open inventory" }).click();
+    const rows = page.locator(".presentation-device-table tbody tr");
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 3);
+    const url = page.url();
+    const id = new URL(url).searchParams.get("id");
+    const mark = name => page.getByRole("combobox", { name: new RegExp("Review action for " + name) });
+    const filters = page.getByRole("group", { name: "Filter inventory review marks" });
+    assert.equal(await page.locator(".presentation-progress-nav").count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Next", exact: true }).count(), 0);
+    await mark("DEMO-IMAGING").selectOption("retire");
+    await mark("DEMO-SPARE").selectOption("remove");
+    await rows.locator("td").first().waitFor();
+    assert.equal(await page.locator('tr[data-review="retire"]').count(), 1);
+    const colors = await rows.evaluateAll(list => Object.fromEntries(list.map(row => [row.dataset.review, getComputedStyle(row.cells[0]).backgroundColor])));
+    assert.notEqual(colors.retire, colors.keep);
+    await page.screenshot({ path: path.join(output, "inventory-review.png") });
+    await filters.getByRole("button", { name: /To retire/ }).click();
+    assert.equal(await rows.count(), 1);
+    assert.equal(await mark("DEMO-IMAGING").inputValue(), "retire");
+    await filters.getByRole("button", { name: /All devices/ }).click();
+    await page.getByRole("searchbox").fill("Front");
+    assert.equal(await rows.count(), 1);
+    await page.getByRole("searchbox").fill("");
+    await page.reload();
+    await mark("DEMO-IMAGING").waitFor();
+    assert.equal(await mark("DEMO-IMAGING").inputValue(), "retire");
+    assert.equal(await mark("DEMO-SPARE").inputValue(), "remove");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const fits = await page.locator(".presentation-device-table-wrap").evaluate(el =>
+      document.documentElement.scrollWidth <= innerWidth + 2 && el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX === "auto");
+    assert.ok(fits, "the device table scrolls within a narrow viewport");
+    await page.screenshot({ path: path.join(output, "inventory-review-mobile.png") });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PDF", exact: true }).click()]);
+    await file.saveAs(path.join(output, "standalone-inventory.pdf"));
+    const bytes = await fs.readFile(path.join(output, "standalone-inventory.pdf"));
+    assert.equal(bytes.toString("ascii", 0, 5), "%PDF-");
+    assert.equal((bytes.toString("latin1").match(/\/Type \/Page\b/g) || []).length, 1);
+    await page.goto(origin + "/project/pdf-editor/?id=" + id);
+    const preview = page.frameLocator("iframe.pdf-editor-frame");
+    await preview.getByRole("heading", { name: "Inventory Report", exact: true }).waitFor({ state: "attached" });
+    assert.equal(await preview.locator("section[data-pdf-page]").count(), 1);
+    assert.equal(await preview.locator("[data-inventory-device]").count(), 3);
+    assert.equal(await preview.locator('tr[data-review="retire"]').count(), 1);
+    assert.equal(await preview.locator('tr[data-review="remove"]').count(), 1);
+    await preview.locator(".pdf-full-inventory-page").screenshot({ path: path.join(output, "inventory-pdf.png") });
+    await page.goto(url);
+    await mark("DEMO-IMAGING").selectOption("keep");
+    assert.equal(await page.locator('tr[data-review="retire"]').count(), 0);
+    // This isolated browser has synthetic records only. Seed a saved THR to exercise the second source path.
+    await page.evaluate(([key, inventoryId]) => {
+      const records = JSON.parse(localStorage.getItem(key));
+      const source = records.find(item => item.id === inventoryId);
+      const thr = { ...source, id: "inventory-source-thr", type: "client-report", name: "Saved inventory fixture", client: { ...source.client, name: "Saved review example" } };
+      thr.intelligence.facts.push({ id: "private", key: "huntress.privateFixture", value: "unrelated synthetic data", label: "Synthetic", category: "security", sourceFileId: "ignore", confidence: "high", evidence: "Example" });
+      localStorage.setItem(key, JSON.stringify([...records, thr]));
+    }, [storageKey, id]);
+    await page.goto(origin + "/create/?type=inventory-report");
+    await page.getByLabel("Inventory source").selectOption("review:inventory-source-thr");
+    await page.getByRole("button", { name: "Open inventory" }).click();
+    await mark("DEMO-SPARE").waitFor();
+    assert.equal(await rows.count(), 3);
+    assert.equal(await mark("DEMO-SPARE").inputValue(), "remove");
+    const copiedId = new URL(page.url()).searchParams.get("id");
+    await mark("DEMO-SPARE").selectOption("keep");
+    const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), storageKey);
+    assert.deepEqual(saved.find(item => item.id === copiedId).inventoryReviewMarks, {});
+    assert.ok(Object.values(saved.find(item => item.id === "inventory-source-thr").inventoryReviewMarks).includes("remove"));
+    assert.ok(!JSON.stringify(saved.find(item => item.id === copiedId)).includes("unrelated synthetic data"));
+    // Exercise the current Compass source with one synthetic managed device.
+    await page.evaluate(() => {
+      const clientId = "example-compass";
+      const client = { id: clientId, name: "Current inventory example", aliases: [], tags: [] };
+      const device = { id: "example-agent", clientId, locationId: "main", name: "DEMO-COMPASS", organization: client.name,
+        deviceType: "physical-workstation", isVirtual: false, virtualizationPlatform: "", model: "Dell OptiPlex",
+        videoCard: "", osName: "Windows 11 Pro", status: "Active", memoryGiB: 16, diskVolumes: [], diskVolumeSource: "",
+        warrantyStart: "2024-01-01", warrantyEnd: "2027-01-01", lastUptime: "", lastLogin: "", lifecycle: "current", source: "Synthetic inventory" };
+      const snapshot = { schemaVersion: 1, clients: [client], devices: [device], locations: [{ id: "main", clientId, name: "Main office" }],
+        findings: [], summaries: [{ clientId, clientName: client.name, priorityScore: 0, priorityTier: "Monitor", totalEstimatedValue: 0, topDrivers: [], opportunities: [] }],
+        importedAt: "2026-12-01T12:00:00Z", importSourceName: "Synthetic device fixture", importSummary: {} };
+      localStorage.setItem("client-compass.current-dataset.v1", JSON.stringify(snapshot));
+    });
+    await page.goto(origin + "/create/?type=inventory-report");
+    await page.getByLabel("Inventory source").selectOption("compass:example-compass");
+    await page.getByRole("button", { name: "Open inventory" }).click();
+    await mark("DEMO-COMPASS").waitFor();
+    assert.equal(await rows.count(), 1);
+    await mark("DEMO-COMPASS").selectOption("retire");
+    await page.reload();
+    assert.equal(await mark("DEMO-COMPASS").inputValue(), "retire");
+    assert.deepEqual(errors, []);
+    console.log("Verified inventory-only creation, filtering, review marks, persistence, mobile layout, PDF and independent saved-THR imports.");
+  } catch (error) {
+    console.error("Inventory route", page.url(), "Visible alerts", await page.getByRole("alert").allTextContents(), "Errors", errors);
+    await page.screenshot({ path: path.join(output, "inventory-failure.png") });
+    throw error;
+  } finally { await browser.close(); }
+}
+verify().catch(error => { console.error(error); process.exitCode = 1; });

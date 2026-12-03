@@ -7,6 +7,7 @@ export const PROJECT_TYPES = [
   "prospect-proposal",
   "legacy-modernization",
   "server-retirement",
+  "inventory-report",
 ] as const;
 
 export type ProjectType = (typeof PROJECT_TYPES)[number];
@@ -434,6 +435,7 @@ export interface Project {
   painPoints: string[];
   environment: Record<string, unknown>;
   manualInventory?: ProjectManualInventory;
+  inventoryReviewMarks?: Record<string, "retire" | "remove">;
   agreementBreakdown?: ProjectAgreementBreakdown;
   intelligence: ProjectIntelligence;
   findings: Finding[];

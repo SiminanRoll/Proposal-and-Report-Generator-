@@ -39,7 +39,8 @@
         "client-report",
         "prospect-proposal",
         "legacy-modernization",
-        "server-retirement"
+        "server-retirement",
+        "inventory-report"
       ]
     },
     "name": {
@@ -56,6 +57,10 @@
         "intelligence-ready",
         "published"
       ]
+    },
+    "inventoryReviewMarks": {
+      "type": "object",
+      "additionalProperties": { "enum": ["retire", "remove"] }
     },
     "includeServerRetirement": { "type": "boolean" },
     "serverRetirement": {

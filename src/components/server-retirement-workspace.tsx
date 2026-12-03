@@ -39,7 +39,7 @@ export function StartServerRetirement({ initialClientName }: { initialClientName
   </main>;
 }
 
-export function StandaloneServerRetirement({ project, onUpdate, saveError }: {
+export function StandaloneDiscussion({ project, onUpdate, saveError }: {
   project: Project; onUpdate: (next: Project) => void; saveError: string;
 }) {
   const [pdfBusy, setPdfBusy] = useState(false);

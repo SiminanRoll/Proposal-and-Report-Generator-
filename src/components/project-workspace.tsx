@@ -19,7 +19,7 @@ import { FarGenerationReviewDialog } from "./far-generation-review-dialog";
 import { farCandidates, farSourceFile } from "@/lib/far/far-review";
 import { FAR_PARSER_VERSION } from "@/lib/intelligence/browser/far-evidence";
 import { OutcomeExperience } from "./outcome-experience";
-import { StandaloneServerRetirement } from "./server-retirement-workspace";
+import { StandaloneDiscussion } from "./server-retirement-workspace";
 import { ServerRetirementToggle } from "./server-retirement-slide";
 import { OnsitePlanningScheduler } from "./onsite-planning-scheduler";
 import { NewOwnershipExperience } from "./new-ownership-experience";
@@ -194,8 +194,8 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
     window.setTimeout(() => setSaved(false), 1400);
   }
 
-  if (currentProject.type === "server-retirement") {
-    return <StandaloneServerRetirement project={currentProject} onUpdate={update} saveError={saveError} />;
+  if (currentProject.type === "server-retirement" || currentProject.type === "inventory-report") {
+    return <StandaloneDiscussion project={currentProject} onUpdate={update} saveError={saveError} />;
   }
 
   async function attachAndAnalyze(source: SourceDocument, files: File[]) {
