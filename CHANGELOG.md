@@ -1,6 +1,6 @@
 # Unreleased
 
-- Guide server retirement conversations one question at a time with selectable answers, plain-language sign-in choices, and a three-choice closing slide. The client PDF summarizes their decision and agreed follow-up. Consultants can expand the detailed worksheet and copy the Engineering handoff.
+- Guide server retirement conversations one question at a time with selectable answers, plain-language sign-in choices, and a three-choice closing slide. Selected choices have a mint center and the other circles stay hollow. The client PDF summarizes their decision and agreed follow-up. Consultants can expand the detailed worksheet and copy the Engineering handoff.
 
 - Fit all four application or office resource cards on a 720p laptop screen during server retirement presentations. Each card groups the current host and proposed host above the review status.
 

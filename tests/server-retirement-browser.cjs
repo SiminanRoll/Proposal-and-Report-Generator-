@@ -136,6 +136,12 @@ async function verify() {
     assert.equal(await page.getByRole("textbox").count(), 0);
     assert.equal(await page.getByRole("checkbox").count(), 0);
     assert.equal(await page.getByRole("combobox").count(), 0);
+    const unselected = await page.getByRole("radio", { name: "Keep our server" }).evaluate((input) => ({
+      background: getComputedStyle(input).backgroundColor,
+      width: input.getBoundingClientRect().width,
+    }));
+    assert.equal(unselected.background, "rgba(0, 0, 0, 0)", "unselected choices have hollow indicators");
+    assert.ok(unselected.width >= 14 && unselected.width <= 20, "radio indicators fit inside each clickable card");
     await page.screenshot({ path: path.join(output, "client-next-step.png"), animations: "disabled" });
     await page.getByRole("radio", { name: "Keep our server" }).check();
     await page.getByText(/review support, replacement timing/).waitFor();
