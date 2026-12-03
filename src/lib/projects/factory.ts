@@ -95,7 +95,7 @@ export function createProject(input: {
     includeCyberInsuranceReference: false,
     handoff: { status: "not-ready", notes: "" },
   };
-  if (input.type === "server-retirement") {
+  if (input.type === "server-retirement" || input.type === "inventory-report") {
     return { ...project, status: "draft", signature: { ...project.signature, status: "not-required" } };
   }
   const withCompliance = enableHipaaAssessment(project);

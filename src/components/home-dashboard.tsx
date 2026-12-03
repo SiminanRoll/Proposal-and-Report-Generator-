@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { Project, ProjectStatus, ProjectType } from "@/lib/projects/types";
+import { A360ServiceIcon } from "./a360-service-icon";
 import { ArrowIcon, DocumentPulseIcon, DotsIcon, ProposalIcon, RefreshDocumentIcon, SearchIcon } from "./icons";
 import { deleteProject, exportProjectsBackup, useProjects } from "@/lib/projects/store";
 import { getProjectTemplate } from "@/lib/projects/templates";
@@ -16,6 +17,7 @@ const cards: Array<{ type: ProjectType; icon: React.ReactNode; title: string; de
   { type: "client-report", icon: <DocumentPulseIcon />, title: "Technology Review", detail: "Current client report" },
   { type: "prospect-proposal", icon: <ProposalIcon />, title: "Advantage 360 Proposal", detail: "New client proposal" },
   { type: "legacy-modernization", icon: <RefreshDocumentIcon />, title: "Update Existing Proposal", detail: "Refresh an existing quote" },
+  { type: "inventory-report", icon: <A360ServiceIcon service="workstations" />, title: "Inventory Report", detail: "Review and mark equipment" },
   { type: "server-retirement", icon: <DocumentPulseIcon />, title: "Server Retirement", detail: "Standalone cloud migration discussion" },
 ];
 
@@ -25,6 +27,7 @@ function formatDate(value: string): string {
 
 function projectTypeLabel(type: ProjectType, a360Conversation = false): string {
   if (a360Conversation) return "A360 conversation";
+  if (type === "inventory-report") return "Inventory Report";
   if (type === "server-retirement") return "Server Retirement";
   if (type === "client-report") return "Technology Review";
   if (type === "prospect-proposal") return "Advantage 360";
@@ -41,6 +44,7 @@ function projectStatusLabel(status: ProjectStatus, ready: boolean): { label: str
 }
 
 function recentProjectStatus(project: Project): { label: string; tone: string } {
+  if (project.type === "inventory-report") return { label: "Inventory", tone: "neutral" };
   if (project.type === "server-retirement") return { label: "Discussion", tone: "neutral" };
   if (project.a360Conversation) return isA360AppointmentScheduled(project.a360Conversation.appointment)
     ? { label: "Onsite details saved", tone: "ready" }

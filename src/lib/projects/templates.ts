@@ -23,6 +23,18 @@ export interface ProjectTemplate {
 }
 
 export const PROJECT_TEMPLATES: Record<ProjectType, ProjectTemplate> = {
+  "inventory-report": {
+    type: "inventory-report",
+    eyebrow: "Equipment",
+    title: "Inventory Report",
+    shortTitle: "Inventory Report",
+    description: "Review devices together and mark equipment for retirement or removal.",
+    outcome: "Interactive equipment inventory",
+    accent: "blue",
+    sources: [{ kind: "scalepad-pdf", label: "Device inventory", description: "Device spreadsheet or ScalePad lifecycle report", required: true, extensions: [".csv", ".tsv", ".xls", ".xlsx", ".xlsm", ".xlsb", ".pdf"], multiple: true }],
+    painPointLabel: "",
+    painPointPlaceholder: "",
+  },
   "server-retirement": {
     type: "server-retirement",
     eyebrow: "Client discussion",

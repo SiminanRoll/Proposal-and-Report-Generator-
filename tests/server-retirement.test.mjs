@@ -21,8 +21,10 @@ test("legacy and unchecked THRs omit the entire discussion; standalone always in
   assert.equal(model.includeServerRetirement({ ...project, includeServerRetirement: true, newOwnership: { enabled: true } }), false);
   const standalone = pdf.serverRetirementPdfPages({ ...project, type: "server-retirement" }, footer);
   const integrated = pdf.serverRetirementPdfPages({ ...project, includeServerRetirement: true }, footer);
-  assert.equal(standalone, integrated);
-  assert.equal((standalone.match(/data-pdf-page="true"/g) || []).length, 5);
+  assert.equal(integrated, "");
+  assert.match(standalone, /Internal · Systems Engineering/);
+  assert.doesNotMatch(standalone, /Where would|Not recorded|Worksheet details/);
+  assert.equal((standalone.match(/data-pdf-page="true"/g) || []).length, 1);
   for (const item of model.WORKLOADS) assert.ok(standalone.includes(item.label));
 });
 
@@ -41,7 +43,7 @@ test("unknown answers, a cloud preference, or a saved incomplete destination can
   assert.match(result.headline, /Technology Consultant/);
   review.workloads.printers = { status: "local", current: "Server print queue", destination: "" };
   assert.deepEqual(model.retirementSummary(review).local.map((item) => item.id), ["printers"]);
-  assert.match(pdf.serverRetirementPdfPages({ ...project, type: "server-retirement", serverRetirement: review }, footer), /Server still required/);
+  assert.match(pdf.serverRetirementPdfPages({ ...project, type: "server-retirement", serverRetirement: review }, footer), /Still needs the onsite server/);
 });
 
 test("identity, decline acknowledgement, and client preference remain distinct after review", () => {
@@ -55,12 +57,12 @@ test("identity, decline acknowledgement, and client preference remain distinct a
   review.acknowledgement = "signed";
   review.direction = "onsite";
   assert.match(model.retirementSummary(review).followUp, /replacement costs/);
-  const html = pdf.serverRetirementPdfPages({ ...project, includeServerRetirement: true, serverRetirement: review }, footer);
+  const html = pdf.engineeringBriefPages({ ...project, includeServerRetirement: true, serverRetirement: review }, footer);
   assert.match(html, /Signed form confirmed/);
-  assert.match(html, /Advantage 360/);
+  assert.doesNotMatch(html, /Advantage 360/);
   review.identity = "entra";
   const entra = pdf.serverRetirementPdfPages({ ...project, type: "server-retirement", serverRetirement: review }, footer);
-  assert.match(entra, /Schedule a consulting call/);
+  assert.match(entra, /Microsoft Entra ID/);
   assert.doesNotMatch(entra, /Signed form confirmed/);
 });
 
@@ -87,8 +89,8 @@ test("only an informed request for planning with a plan for every area is ready 
   const notes = model.retirementHandoff("Example Office", review);
   for (const expected of ["Example Office", ready.headline, "Proposed, needs verification", "Keep the print server", "Two named users", review.costNotes, review.engineeringNotes, "Follow-up owner: Technology Consultant"]) assert.ok(notes.includes(expected));
   const html = pdf.serverRetirementPdfPages({ ...project, type: "server-retirement", serverRetirement: review }, footer);
-  for (const expected of [model.CLIENT_NEXT_STEPS.proceed.label, model.CLIENT_NEXT_STEPS.proceed.detail, review.costNotes, "Server still required", "Proposed, needs verification"]) assert.ok(html.includes(expected));
-  assert.ok(!html.includes(review.engineeringNotes));
+  for (const expected of [model.CLIENT_NEXT_STEPS.proceed.label, review.engineeringNotes, "Still needs the onsite server", "Needs confirmation", "Keep the print server"]) assert.ok(html.includes(expected));
+  assert.ok(!html.includes(model.CLIENT_NEXT_STEPS.proceed.detail));
   assert.doesNotMatch(html, /areas reviewed|Before handoff|Ready for Engineering review/);
 });
 
@@ -100,7 +102,10 @@ test("worksheet and PDF preserve client-entered answers across opt-out and a JSO
   assert.equal(pdf.serverRetirementPdfPages(off, footer), "");
   assert.deepEqual(model.retirementReview(off), review);
   const html = pdf.serverRetirementPdfPages({ ...off, includeServerRetirement: true }, footer);
-  for (const value of ["Local &lt;scanner&gt;", "Vendor A &amp; B", "Plan to retire server", "Office manager", "Next Tuesday", "$25/user/month, quoted", "Destination confirmed", "A &amp; B"]) assert.ok(html.includes(value));
+  for (const value of ["Plan to retire server", "Office manager", "Next Tuesday", "A &amp; B"]) assert.ok(html.includes(value));
+  const internal = pdf.engineeringBriefPages({ ...off, includeServerRetirement: true }, footer);
+  for (const value of ["Local &lt;scanner&gt;", "Vendor A &amp; B", "$25/user/month, quoted", "Confirmed destinations", "Verify &lt;archive&gt;"]) assert.ok(internal.includes(value));
+  assert.doesNotMatch(html, /Vendor A|Systems Engineering|licensing, quoted/);
   assert.doesNotMatch(html, /<scanner>|archive|Questions for Engineering/i);
   assert.ok(model.retirementHandoff("Example", review).includes("Verify <archive>"));
 });
@@ -113,11 +118,26 @@ test("a new possible home needs verification even when the previous destination 
   const unused = model.reviseWorkload(saved, { status: "unused" });
   assert.equal(unused.destination, saved.destination);
   const html = pdf.serverRetirementPdfPages({ ...project, type: "server-retirement", serverRetirement: { workloads: { "imaging-2d": unused } } }, footer);
-  assert.ok(html.includes("We don’t use this"));
+  assert.doesNotMatch(html, /2D imaging|We don’t use this/);
   assert.ok(!html.includes(saved.destination));
   const notes = model.retirementHandoff("Example", model.retirementReview({ ...project, serverRetirement: { workloads: { "imaging-2d": unused } } }));
   assert.ok(notes.includes("2D imaging | Not in use"));
   assert.ok(!notes.includes(saved.destination));
+});
+
+test("engineering can distinguish cloud, onsite, proposed and unknown answers without placeholder prompts", () => {
+  const workloads = {
+    accounting: { status: "confirmed", destination: "Online accounting" },
+    recovery: { status: "planned", current: "Backup server", destination: "Cloud backup" },
+    printers: { status: "local", current: "Print server" },
+    documents: { status: "open", current: "PC files", destination: "Stale guess" },
+  };
+  const html = pdf.engineeringBriefPages({ ...project, type: "server-retirement", serverRetirement: { workloads } }, footer);
+  assert.match(html, /data-kind="cloud"[^]*?Accounting<\/dt><dd>Online accounting/);
+  assert.match(html, /data-kind="onsite"[^]*?Printers<\/dt><dd>Print server/);
+  assert.match(html, /data-kind="verify"[^]*?Backup server → Cloud backup/);
+  assert.match(html, /Currently PC files\. Destination unknown/);
+  assert.doesNotMatch(html, /Stale guess|Where should|Where would|Not recorded|What would you like/);
 });
 
 test("portable backup schema recognizes the standalone type and all worksheet choices", () => {

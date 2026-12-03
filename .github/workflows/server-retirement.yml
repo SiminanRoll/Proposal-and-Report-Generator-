@@ -7,6 +7,10 @@ on:
       - "src/components/outcome-experience.tsx"
       - "src/lib/outcomes/export-html.ts"
       - "tests/server-retirement*"
+      - "src/**/inventory-*"
+      - "src/lib/outcomes/client-inventory-pdf.ts"
+      - "tests/inventory-*"
+      - "tests/client-inventory-pdf.test.mjs"
       - ".github/workflows/server-retirement.yml"
   workflow_dispatch:
 permissions:
@@ -22,7 +26,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: node --test tests/server-retirement.test.mjs
+      - run: node --test tests/server-retirement.test.mjs tests/inventory-review.test.mjs tests/client-inventory-pdf.test.mjs
       - run: npm run build
       - name: Check standalone, THR and PDF workflows in Chromium
         run: |
@@ -34,6 +38,7 @@ jobs:
             sleep 1
           done
           node tests/server-retirement-browser.cjs
+          node tests/inventory-report-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

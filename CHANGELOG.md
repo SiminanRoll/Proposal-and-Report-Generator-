@@ -1,5 +1,7 @@
 # Unreleased
 
+- Add a standalone Inventory Report with the THR hardware filters and reversible retirement and removal marks. Server Retirement now exports a concise internal Engineering brief. Included client THRs contain only the recorded client decision and follow-up.
+
 - Rename the first server retirement closing choice to “Plan to retire server” in the presentation, client PDF, and consultant notes.
 
 - Guide server retirement conversations one question at a time with selectable answers, plain-language sign-in choices, and a three-choice closing slide. Selected choices have a mint center and the other circles stay hollow. The client PDF summarizes their decision and agreed follow-up. Consultants can expand the detailed worksheet and copy the Engineering handoff.

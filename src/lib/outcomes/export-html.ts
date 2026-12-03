@@ -1,8 +1,9 @@
 import type { Project } from "@/lib/projects/types";
 import { agreementBreakdownPdfPages } from "./agreement-breakdown-pdf";
-import { SERVER_RETIREMENT_PDF_CSS, serverRetirementPdfPages } from "../server-retirement/pdf";
+import { SERVER_RETIREMENT_PDF_CSS, engineeringBriefPages, serverRetirementPdfPages } from "../server-retirement/pdf";
 import { includeServerRetirement } from "../server-retirement/review";
-import { clientInventoryPdfPages, type ClientInventoryPdfRow } from "./client-inventory-pdf";
+import { inventoryReviewState } from "./inventory-review";
+import { INVENTORY_PDF_CSS, clientInventoryPdfPages, type ClientInventoryPdfRow } from "./client-inventory-pdf";
 import { compactCpuModel, compactRam } from "./hardware-specs";
 import { categoryLabel } from "./builder";
 import { clientReportAvailable, clientDeviceDisplayName, compassLocationSnapshots, compassProjectPackages, deviceTypeLabel, deviceTypeLabelForDevice, factNumber, factText, factStrings, formatMetric, graphicsSummary, physicalAssetCounts, inventoryReportDevices, lifecycleDevices, inventoryReconciliation, reportableLifecycleDevices, isServerClassDevice, lifecycleStatusLabel, lifecycleSummary, osSupportReason, osSupportStatus, osSupportStatusLabel, osSupportSummary, replacementDevices, reportReferenceDate, sortLifecycleDevicesByPriority, storageAttentionSummary, storageStatus, storageStatusLabel, storageUsageSummary, warrantyStatus, warrantyStatusLabel } from "./client-report-data";
@@ -235,6 +236,50 @@ function hipaaSummaryHtml(project: Project, className = ""): string {
   return `<section${className ? ` class="${className}"` : ""}><span class="kicker">Security review recap</span><h2>What is covered and what needs attention?</h2><p class="hipaa-recap-intro">An industry-neutral conversation record based on verified services and client-reported choices, not a compliance determination.</p><div class="hipaa-recap-hero"><article class="hipaa-recap-score"><strong>${score.assessedQuestionCount}/${score.applicableQuestionCount}</strong><span>Questions reviewed</span></article><div class="hipaa-recap-metrics${score.notYetAssessedCount > 0 ? "" : " without-not-sure"}"><span><strong>${score.assessedQuestionCount}</strong>Questions answered</span><span><strong>${followUpCount}</strong>Follow-up items</span>${notSureMetric}</div></div><div class="hipaa-recap-response"><div class="answer-bar">${responseBar}</div><div class="answer-legend">${responseLegend}</div></div>${warning}<div class="hipaa-readiness-meaning"><strong>What this means</strong><p>This security conversation highlights potential gaps, without determining HIPAA, PCI DSS, or any other compliance status.</p></div><div class="hipaa-consultant-note"><strong>Security service scope and shared responsibilities</strong><p>Advantage manages or assists with technical safeguards within the agreed coverage. The organization retains responsibility for policies, training, formal risk assessments, regulatory interpretation, and decisions about services declined or handled elsewhere.</p></div><div class="hipaa-gaps answer-list"><h3>Reviewed answers</h3>${reviewedAnswers}</div>${findings ? `<div class="hipaa-gaps simple"><h3>Priority follow-up</h3>${findings}</div>` : ""}<div class="disclaimer">${escapeHtml(HIPAA_DISCLAIMER)}</div></section>`;
 }
 
+function inventoryPdfRows(project: Project, devices: ReturnType<typeof lifecycleDevices>): ClientInventoryPdfRow[] {
+  const warrantyReference = reportReferenceDate(project);
+  return sortLifecycleDevicesByPriority(devices).map((device) => {
+    const physical = device.type === "server" || device.type === "backup-server" || device.type === "workstation";
+    const osState = osSupportStatus(device);
+    const storageState = storageStatus(device);
+    const warrantyState = warrantyStatus(device, warrantyReference);
+    const concerns: string[] = [];
+    if (physical && device.lifecycleStatus === "overdue") concerns.push("Replacement age");
+    else if (physical && device.lifecycleStatus === "due-soon") concerns.push("Approaching replacement age");
+    else if (physical && device.lifecycleStatus === "unknown") concerns.push("Age needs verification");
+    if (osState === "unsupported") concerns.push("OS end of support");
+    else if (osState === "ending-soon") concerns.push("OS planning");
+    if (storageState === "critical") concerns.push("Storage critical");
+    else if (storageState === "watch") concerns.push("Storage watch");
+    if (warrantyState === "out-of-warranty") concerns.push("Out of warranty");
+    else if (warrantyState === "ending-soon") concerns.push("Warranty ending soon");
+    const priority = (physical && device.lifecycleStatus === "overdue") || osState === "unsupported" || storageState === "critical";
+    const needsReview = (physical && device.lifecycleStatus !== "current") || osState === "ending-soon"
+      || storageState === "watch" || warrantyState === "out-of-warranty" || warrantyState === "ending-soon";
+    const tone: ClientInventoryPdfRow["tone"] = priority ? "priority" : needsReview ? "attention"
+      : physical && device.lifecycleStatus === "current" ? "current" : "informational";
+    const status = tone === "priority" ? "Priority review" : tone === "attention" ? "Plan / review"
+      : tone === "current" ? "Current" : "Recorded";
+    const age = physical ? (Number(device.age) > 0 ? `${Number(device.age).toFixed(1).replace(/\.0$/, "")} years` : "Age not reported") : "Not age-rated";
+    return {
+      name: clientDeviceDisplayName(device),
+      deviceType: deviceTypeLabelForDevice(device),
+      location: device.location || "",
+      user: device.user || "",
+      model: [device.make, device.model].filter(Boolean).join(" "),
+      cpu: compactCpuModel(device.cpu),
+      serial: device.serial || "",
+      operatingSystem: device.os || "",
+      ram: compactRam(device.ram),
+      storage: storageUsageSummary(device),
+      age,
+      warranty: warrantyStatusLabel(warrantyState),
+      status, tone, concerns,
+      reviewState: inventoryReviewState(project, device),
+    };
+  });
+}
+
 function clientReportHtml(project: Project): string {
   const devices = sortLifecycleDevicesByPriority(inventoryReportDevices(project));
   const replacements = replacementDevices(project);
@@ -367,46 +412,7 @@ function clientReportHtml(project: Project): string {
 
   const pdfFooter = (label: string) => `<footer class="pdf-page-footer"><span>${pdfBrandIdentityHtml()}</span><span>${escapeHtml(project.client.name)} · ${escapeHtml(label)}</span></footer>`;
   // Always include a complete record-by-record PDF inventory, independent of priority status.
-  const inventoryPdfRows: ClientInventoryPdfRow[] = sortLifecycleDevicesByPriority(lifecycleDevices(project)).map((device) => {
-    const physical = device.type === "server" || device.type === "backup-server" || device.type === "workstation";
-    const osState = osSupportStatus(device);
-    const storageState = storageStatus(device);
-    const warrantyState = warrantyStatus(device, warrantyReference);
-    const concerns: string[] = [];
-    if (physical && device.lifecycleStatus === "overdue") concerns.push("Replacement age");
-    else if (physical && device.lifecycleStatus === "due-soon") concerns.push("Approaching replacement age");
-    else if (physical && device.lifecycleStatus === "unknown") concerns.push("Age needs verification");
-    if (osState === "unsupported") concerns.push("OS end of support");
-    else if (osState === "ending-soon") concerns.push("OS planning");
-    if (storageState === "critical") concerns.push("Storage critical");
-    else if (storageState === "watch") concerns.push("Storage watch");
-    if (warrantyState === "out-of-warranty") concerns.push("Out of warranty");
-    else if (warrantyState === "ending-soon") concerns.push("Warranty ending soon");
-    const priority = (physical && device.lifecycleStatus === "overdue") || osState === "unsupported" || storageState === "critical";
-    const needsReview = (physical && device.lifecycleStatus !== "current") || osState === "ending-soon"
-      || storageState === "watch" || warrantyState === "out-of-warranty" || warrantyState === "ending-soon";
-    const tone: ClientInventoryPdfRow["tone"] = priority ? "priority" : needsReview ? "attention"
-      : physical && device.lifecycleStatus === "current" ? "current" : "informational";
-    const status = tone === "priority" ? "Priority review" : tone === "attention" ? "Plan / review"
-      : tone === "current" ? "Current" : "Recorded";
-    const age = physical ? (Number(device.age) > 0 ? `${Number(device.age).toFixed(1).replace(/\.0$/, "")} years` : "Age not reported") : "Not age-rated";
-    return {
-      name: clientDeviceDisplayName(device),
-      deviceType: deviceTypeLabelForDevice(device),
-      location: device.location || "",
-      user: device.user || "",
-      model: [device.make, device.model].filter(Boolean).join(" "),
-      cpu: compactCpuModel(device.cpu),
-      serial: device.serial || "",
-      operatingSystem: device.os || "",
-      ram: compactRam(device.ram),
-      storage: storageUsageSummary(device),
-      age,
-      warranty: warrantyStatusLabel(warrantyState),
-      status, tone, concerns,
-    };
-  });
-  const printInventory = clientInventoryPdfPages(inventoryPdfRows, pdfFooter);
+  const printInventory = clientInventoryPdfPages(inventoryPdfRows(project, lifecycleDevices(project)), pdfFooter);
   const locationLabels = locationSnapshots.length
     ? locationSnapshots.map((location) => location.name)
     : [...new Set(devices.map((device) => device.location.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -712,37 +718,7 @@ main{width:100%!important;margin:0!important;padding:0!important}
 .pdf-health-summary{display:grid;grid-template-columns:2.05in 1fr;gap:.1in}
 .pdf-health-score{padding:.17in;border-radius:.16in;background:linear-gradient(145deg,#0a796a,#21a88f);color:#fff}.pdf-health-score strong,.pdf-health-score span,.pdf-health-score small{display:block}.pdf-health-score strong{font-size:34pt;line-height:1}.pdf-health-score span{margin-top:.05in;font-size:7pt;font-weight:850;text-transform:uppercase}.pdf-health-score small{margin-top:.05in;color:#e4fff8c7;font-size:7.3pt;line-height:1.35}
 .pdf-health-story{padding:.17in;border-radius:.16in;background:var(--navy);color:#fff}.pdf-health-story .bar{height:.18in}.pdf-health-story .legend{margin-top:.11in}.pdf-health-story .legend b{font-size:16pt}.pdf-health-story .legend span{font-size:6.8pt}
-.pdf-full-inventory-page .pdf-section-header{margin-bottom:.12in!important}
-.pdf-full-inventory-page .pdf-section-header h2{font-size:23pt!important}
-.pdf-full-inventory-page .pdf-section-header p{font-size:8.5pt!important}
-.pdf-full-inventory-summary{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 12px}
-.pdf-full-inventory-summary span{display:flex;gap:6px;align-items:baseline;border:1px solid #dce5ef;border-radius:9px;padding:6px 9px;background:#f4f8fc;color:#50647b;font-size:6.4pt;font-weight:800;text-transform:uppercase}
-.pdf-full-inventory-summary strong{font-size:13pt;color:#173c62}
-.pdf-full-inventory-summary .priority{background:#fff1ee;border-color:#efc7bd}
-.pdf-full-inventory-summary .attention{background:#fff9ea;border-color:#f0dda3}
-.pdf-full-inventory-summary .current{background:#eff9f5;border-color:#cee5db}
-.pdf-full-inventory-table{width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid #dbe5ef;font-size:7pt}
-.pdf-full-inventory-table th{background:#edf4fb;color:#516981;font-size:6.4pt;text-align:left;text-transform:uppercase;padding:8px 7px;border-bottom:1px solid #dbe5ef}
-.pdf-full-inventory-table th:nth-child(1){width:22%}
-.pdf-full-inventory-table th:nth-child(2){width:26%}
-.pdf-full-inventory-table th:nth-child(3){width:19%}
-.pdf-full-inventory-table th:nth-child(4){width:14%}
-.pdf-full-inventory-table th:nth-child(5){width:19%}
-.pdf-full-inventory-table td{vertical-align:top;padding:7px 7px;border-bottom:1px solid #e6ecf3;color:#33465b;overflow-wrap:anywhere;line-height:1.3}
-.pdf-full-inventory-table td strong{display:block;color:#123354;font-size:7.2pt;line-height:1.2}
-.pdf-full-inventory-table td small{display:block;color:#637a90;font-size:6.3pt;line-height:1.25;margin-top:3px}
-.pdf-full-inventory-table .pdf-inventory-hardware-specs{font-size:6.15pt!important;line-height:1.2!important;color:#305779!important;overflow-wrap:anywhere}
-.pdf-full-inventory-table tr{break-inside:avoid;page-break-inside:avoid}
-.pdf-full-inventory-table tr:nth-child(even){background:#f9fbfe}
-.pdf-full-inventory-table tr.priority td:first-child{border-left:3px solid #d95f43}
-.pdf-full-inventory-table tr.attention td:first-child{border-left:3px solid #d59a25}
-.pdf-inventory-status{display:inline-block;border-radius:6px;background:#eaf4f0;color:#19745b;padding:3px 5px;font-size:6.5pt}
-.pdf-inventory-status.priority{background:#ffe4de;color:#a63822}
-.pdf-inventory-status.attention{background:#fff1c9;color:#8c6218}
-.pdf-inventory-status.informational{background:#eef1f5;color:#5a6d83}
-.pdf-inventory-empty{border:1px dashed #b7cadc;border-radius:12px;background:#f6f9fd;padding:23px;color:#566b80;font-size:9pt}
-.pdf-inventory-empty strong{display:block;color:#123354;font-size:12pt;margin-bottom:6px}
-.pdf-inventory-empty p{margin:0;line-height:1.5}
+${INVENTORY_PDF_CSS}
 
 .pdf-environment-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:.08in;margin-top:.1in}.pdf-environment-grid article{padding:.1in .13in;border-radius:.12in;background:#102b50;color:#fff}.pdf-environment-grid strong,.pdf-environment-grid span{display:block}.pdf-environment-grid strong{font-size:18pt}.pdf-environment-grid span{font-size:6.7pt;color:#a8caff;text-transform:uppercase}
 .pdf-environment-grid .server-first{outline:2px solid #5ca8ff}.pdf-environment-grid .backup-server{outline:2px solid #58c8b5}.pdf-device-table .warranty{display:inline-flex;padding:.025in .05in;border-radius:99px;font-size:5.8pt;font-weight:850;text-transform:uppercase}.pdf-device-table .warranty.in-warranty{background:#ddf5ee;color:#12725f}.pdf-device-table .warranty.ending-soon{background:#fff2ce;color:#8a6517}.pdf-device-table .warranty.out-of-warranty{background:#ffe2dc;color:#a7442c}.pdf-device-table .warranty.unknown{background:#e9edf2;color:#5f6d7d}.pdf-device-table tr.device-type-server td:first-child{border-left:4px solid #1766de}.pdf-device-table tr.device-type-backup-server td:first-child{border-left:4px solid #24a98f}.pdf-replacement-grid article.priority-server{border-color:#7eb4f5;background:#123f73;color:#fff}.pdf-replacement-grid article.priority-server p,.pdf-replacement-grid article.priority-server small{color:#d8e7f8}.pdf-replacement-grid article.priority-backup-server{border-color:#78d6c5;background:#145846;color:#fff}.pdf-replacement-grid article.priority-backup-server p,.pdf-replacement-grid article.priority-backup-server small{color:#d8f1eb}
@@ -970,18 +946,29 @@ function standardOutcomeHtml(project: Project): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(clientFacingDocumentTitle(project))}</title><style>:root{--navy:#071a34;--blue:#1766de;--ink:#0b1830;--muted:#66758a;--line:#dfe6ef;--bg:#eef2f6}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{width:min(1180px,calc(100% - 36px));margin:auto;padding:28px 0 80px}.top,.footer{display:flex;justify-content:space-between;align-items:center;color:#748197;font-size:12px;padding:18px 0}.brand-inline{display:inline-flex;align-items:center}.brand-inline img{width:166px;height:auto;object-fit:contain;display:block}.hero{border-radius:32px;padding:58px;background:linear-gradient(130deg,#06172f,#0b336c 60%,#1766de);color:white}.hero h1{font-size:clamp(42px,7vw,82px);line-height:.98;margin:0 0 20px}.hero p{line-height:1.65;color:#dceaffc9}.kicker{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:850}.score-grid,.investment{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0 48px}.score-grid article,.investment article,.finding,.recommendation{background:white;border:1px solid var(--line);border-radius:20px;padding:24px}.score-grid strong,.investment strong{display:block;font-size:36px}.finding-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.finding{border-top:5px solid #7098dc}.finding.priority{border-top-color:#ef8062}.finding.attention{border-top-color:#d9aa48}.finding.healthy{border-top-color:#35aa91}.finding>div{display:flex;justify-content:space-between}.finding span,.finding em{font-style:normal;font-size:10px;text-transform:uppercase;color:#7c899b}.finding p,.recommendation p{color:var(--muted);line-height:1.65}.recommendation-list{display:grid;gap:12px}.recommendation{display:grid;grid-template-columns:55px 1fr;gap:18px}.toolbar{position:fixed;right:20px;bottom:20px}.toolbar button{border:0;border-radius:14px;padding:13px 17px;background:var(--navy);color:white;font-weight:800}@media(max-width:760px){.score-grid,.investment,.finding-grid{grid-template-columns:1fr}}@media print{@page{size:landscape;margin:.34in}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.toolbar{display:none}main{width:100%;padding:0}.hero{break-after:page;box-shadow:none}main>section:not(.hero){break-before:page}article,.finding,.recommendation{break-inside:avoid}}${PDF_HANDOFF_CSS}</style></head><body><main><header class="top"><span class="brand-inline"><img src="${ADVANTAGE_LOGO_DATA_URI}" alt="Advantage Technologies"></span><span>${escapeHtml(typeLabel)}</span></header><section class="hero"><span class="kicker">Prepared for ${escapeHtml(project.client.name)}</span><h1>${escapeHtml(project.presentation.title)}</h1><p>${escapeHtml(project.presentation.executiveSummary)}</p></section><div class="score-grid"><article><strong>${priorityCount}</strong><small>Priority items</small></article><article><strong>${attentionCount}</strong><small>Needs attention</small></article><article><strong>${healthyCount}</strong><small>Healthy findings</small></article></div>${painPoints(project)}<section><span class="kicker">The review</span><h2>What we found</h2><div class="finding-grid">${findings}</div></section>${hipaaSummaryHtml(project)}${serverRetirementPdfPages(project, retirementFooter(project))}<section><span class="kicker">Planning</span><h2>Recommended next steps</h2><div class="recommendation-list">${recommendationsHtml(project)}</div></section>${investment}<section><span class="kicker">Final recap</span><h2>Review complete</h2><p>${escapeHtml(project.hipaa.enabled ? "The findings, readiness discussion, proposed solution, and next actions are captured in this package." : "The findings, proposed solution, and next actions are captured in this package.")}</p></section><footer class="footer"><span class="brand-inline"><img src="${ADVANTAGE_LOGO_DATA_URI}" alt="Advantage Technologies"></span><span>Generated locally from approved workspace information</span></footer><div class="toolbar"><button onclick="window.print()">Print or save PDF</button></div></main></body></html>`;
 }
 
-type OutcomeHtmlOptions = { autoPrint?: boolean; includeTechnologyBudgetOutlook?: boolean };
+type OutcomeHtmlOptions = { autoPrint?: boolean; includeTechnologyBudgetOutlook?: boolean; engineeringBrief?: boolean };
+type PdfOptions = Omit<OutcomeHtmlOptions, "autoPrint">;
+
+function pdfTitle(project: Project, options: PdfOptions): string {
+  return project.type === "server-retirement" || (options.engineeringBrief && includeServerRetirement(project))
+    ? "Server Retirement - Internal SE Brief - " + project.client.name : clientFacingDocumentTitle(project);
+}
 
 function autoPrintScript(): string {
   return `<script>(()=>{const printWhenReady=()=>window.setTimeout(()=>{window.focus();window.print()},350);if(document.readyState==="complete"){printWhenReady()}else{window.addEventListener("load",printWhenReady,{once:true})}})();</script>`;
 }
 
 export function outcomeHtml(project: Project, options: OutcomeHtmlOptions = {}): string {
-  if (project.type === "server-retirement") {
-    const title = escapeHtml(clientFacingDocumentTitle(project));
+  if (project.type === "inventory-report" || project.type === "server-retirement" || (options.engineeringBrief && includeServerRetirement(project))) {
+    const inventory = project.type === "inventory-report";
+    const title = escapeHtml(pdfTitle(project, options));
+    const footer = retirementFooter(project);
+    const pages = inventory
+      ? clientInventoryPdfPages(inventoryPdfRows(project, inventoryReportDevices(project)), footer, { client: project.client.name })
+      : engineeringBriefPages(project, footer);
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="adv-pdf-layout" content="portrait"><title>${title}</title>
-      <style>body{margin:0;font-family:Arial,sans-serif}.print-report{max-width:816px;margin:auto}@media print{@page{size:Letter portrait;margin:.3in}body{print-color-adjust:exact}}${SERVER_RETIREMENT_PDF_CSS}</style></head>
-      <body><main class="print-report">${serverRetirementPdfPages(project, retirementFooter(project))}</main>${options.autoPrint ? autoPrintScript() : ""}</body></html>`;
+      <style>*{box-sizing:border-box}body{margin:0;color:#163852;font:14px/1.4 Arial,sans-serif}.print-report{max-width:816px;margin:auto}.pdf-full-inventory-page{display:flex;flex-direction:column;background:white;padding:32px 36px}.pdf-section-header h2{margin:3px 0}.pdf-section-header p{margin:3px 0}.kicker{color:#216959;font-weight:bold;letter-spacing:.06em}.pdf-page-footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #cad9e0;padding-top:8px;margin-top:auto;font-size:10px}.pdf-brand-identity{display:inline-flex;align-items:center;gap:5px}.pdf-brand-mark{width:24px}.pdf-brand-wordmark{width:88px}@media print{@page{size:Letter portrait;margin:.3in}body{print-color-adjust:exact}.pdf-page+.pdf-page{break-before:page}}${inventory ? INVENTORY_PDF_CSS : SERVER_RETIREMENT_PDF_CSS}</style></head>
+      <body><main class="print-report">${pages}</main>${options.autoPrint ? autoPrintScript() : ""}</body></html>`;
   }
   let html = project.type === "client-report" && clientReportAvailable(project)
     ? clientReportHtml(project)
@@ -994,7 +981,7 @@ export function outcomeHtml(project: Project, options: OutcomeHtmlOptions = {}):
 }
 
 
-function openPrintFallback(project: Project, options: Pick<OutcomeHtmlOptions, "includeTechnologyBudgetOutlook"> = {}): void {
+function openPrintFallback(project: Project, options: PdfOptions = {}): void {
   const printWindow = window.open("", "_blank");
   if (!printWindow) {
     window.alert("The fillable PDF could not be created and the browser blocked the print fallback. Please allow pop-ups, then try again.");
@@ -1006,8 +993,8 @@ function openPrintFallback(project: Project, options: Pick<OutcomeHtmlOptions, "
   printWindow.focus();
 }
 
-export async function downloadOutcomePdf(project: Project, options: Pick<OutcomeHtmlOptions, "includeTechnologyBudgetOutlook"> = {}): Promise<void> {
-  if (project.type === "client-report") {
+export async function downloadOutcomePdf(project: Project, options: PdfOptions = {}): Promise<void> {
+  if ((project.type === "client-report" && !options.engineeringBrief) || project.type === "inventory-report") {
     const reconciliation = inventoryReconciliation(project);
     if (!reconciliation.passed) {
       window.alert("The authoritative Ninja / Client Compass inventory does not reconcile with the report output. Download inventory diagnostics and refresh source data before sharing.");
@@ -1015,7 +1002,7 @@ export async function downloadOutcomePdf(project: Project, options: Pick<Outcome
     }
   }
   try {
-    await downloadFillableClientPdf(outcomeHtml(project, options), clientFacingDocumentTitle(project));
+    await downloadFillableClientPdf(outcomeHtml(project, options), pdfTitle(project, options));
   } catch (error) {
     console.error("Fillable client PDF generation failed; opening browser print fallback.", error);
     window.alert("The fillable PDF could not be created in this browser. A print-ready version will open instead; choose Save as PDF.");
