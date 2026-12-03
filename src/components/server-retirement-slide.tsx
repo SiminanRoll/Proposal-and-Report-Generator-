@@ -148,6 +148,7 @@ function StaffAccess({ review, save }: { review: ServerRetirementReview; save: S
 
 function ConsultantNotes({ client, review, save }: { client: string; review: ServerRetirementReview; save: SaveReview }) {
   const summary = retirementSummary(review);
+  const notesId = useId();
   const notesField = useRef<HTMLTextAreaElement>(null);
   const [copyStatus, setCopyStatus] = useState("");
   async function copyNotes() {
@@ -174,8 +175,8 @@ function ConsultantNotes({ client, review, save }: { client: string; review: Ser
     </div>
     <h4>{summary.headline}</h4><p>{summary.accounted} of {WORKLOADS.length} areas reviewed.</p>
     {review.direction === "proceed" && !summary.ready && <ul>{summary.pending.map((item) => <li key={item}>{item}</li>)}</ul>}
-    <label className={styles.field}><span>{summary.ready ? "Engineering handoff" : "Discussion notes"}</span>
-      <textarea ref={notesField} readOnly rows={5} value={retirementHandoff(client, review)} /></label>
+    <div className={styles.field}><label htmlFor={notesId}>{summary.ready ? "Engineering handoff" : "Discussion notes"}</label>
+      <textarea id={notesId} ref={notesField} readOnly rows={5} value={retirementHandoff(client, review)} /></div>
     <div className={styles.noteActions}><button type="button" onClick={copyNotes}>Copy notes</button><span role="status">{copyStatus}</span></div>
     {review.direction !== "undecided" && <button type="button" className={styles.textAction} onClick={() => save({ direction: "undecided" })}>Clear client preference</button>}
   </details>;

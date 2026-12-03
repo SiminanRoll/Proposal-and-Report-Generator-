@@ -204,8 +204,8 @@ export function retirementHandoff(client: string, review: ServerRetirementReview
     `Client preference: ${CLIENT_DIRECTIONS[review.direction]}`, "",
     ...WORKLOADS.map(({ id, label }) => {
       const row = workloadAnswer(review, id);
-      const fallback = row.status === "unused" ? "Not applicable" : "To confirm";
-      return `${label} | Today: ${row.current || fallback} | After the change: ${row.destination || fallback} | ${WORKLOAD_STATUS[row.status]}`;
+      if (row.status === "unused") return `${label} | ${WORKLOAD_STATUS.unused}`;
+      return `${label} | Today: ${row.current || "To confirm"} | After the change: ${row.destination || "To confirm"} | ${WORKLOAD_STATUS[row.status]}`;
     }),
     "", `Staff access: ${IDENTITY_PATHS[review.identity].label}`,
   ];

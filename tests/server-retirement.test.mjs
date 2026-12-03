@@ -115,6 +115,9 @@ test("a new possible home needs verification even when the previous destination 
   const html = pdf.serverRetirementPdfPages({ ...project, type: "server-retirement", serverRetirement: { workloads: { "imaging-2d": unused } } }, footer);
   assert.ok(html.includes("We don’t use this"));
   assert.ok(!html.includes(saved.destination));
+  const notes = model.retirementHandoff("Example", model.retirementReview({ ...project, serverRetirement: { workloads: { "imaging-2d": unused } } }));
+  assert.ok(notes.includes("2D imaging | Not in use"));
+  assert.ok(!notes.includes(saved.destination));
 });
 
 test("portable backup schema recognizes the standalone type and all worksheet choices", () => {
