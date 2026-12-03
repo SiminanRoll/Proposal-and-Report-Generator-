@@ -101,10 +101,10 @@ export const IDENTITY_PATHS = {
 export const IDENTITY_CONTROLS = "Discuss named accounts, permissions, workstation auditing, staff settings or roaming profiles, and multifactor authentication. Available controls depend on the platform, licenses, management tools, and configuration.";
 export const COMPLIANCE_NOTE = "For offices subject to HIPAA, identity is one part of the security program. Risk analysis, risk management, and administrative, physical, and technical safeguards also apply.";
 export const ACKNOWLEDGEMENTS = { needed: "Signature needed", requested: "Form requested", signed: "Signed form confirmed" } as const;
-export const CLIENT_DIRECTIONS = { undecided: "Still deciding", onsite: "Keep or replace the onsite server", cloud: "Explore moving to the cloud", proceed: "Proceed to Engineering planning", later: "Revisit later" } as const;
+export const CLIENT_DIRECTIONS = { undecided: "Still deciding", onsite: "Keep or replace the onsite server", cloud: "Plan to retire server", proceed: "Proceed to Engineering planning", later: "Revisit later" } as const;
 export const CLIENT_NEXT_STEPS = {
   undecided: { label: "Still deciding", detail: "Your Technology Consultant can help you compare the options when you’re ready." },
-  cloud: { label: "Explore the cloud", detail: "Your consultant will review what could move and compare the one-time and monthly costs with you." },
+  cloud: { label: CLIENT_DIRECTIONS.cloud, detail: "Your consultant will review what could move and compare the one-time and monthly costs with you." },
   onsite: { label: "Keep our server", detail: "Your consultant will review support, replacement timing, and costs with you." },
   later: { label: "Revisit later", detail: "Your consultant will check back when the timing works for your office." },
   proceed: { label: "Migration plan requested", detail: "Your consultant will review the worksheet and costs with you, then ask Engineering to verify the details and prepare a plan." },
