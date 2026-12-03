@@ -64,7 +64,7 @@ import { organizationTerm } from "@/lib/projects/client-language";
 import { OnsitePlanningScheduler } from "./onsite-planning-scheduler";
 import { ReviewOutcomeEditor } from "./review-outcome-editor";
 import { getProject } from "@/lib/projects/store";
-import { INVENTORY_REVIEW_LABELS, inventoryReviewKey, inventoryReviewState, withInventoryReviewState, type InventoryReviewState } from "@/lib/outcomes/inventory-review";
+import { INVENTORY_AGE_OPTIONS, INVENTORY_REVIEW_LABELS, inventoryAgeBand, inventoryAgeCounts, inventoryReviewKey, inventoryReviewState, withInventoryReviewState, type InventoryReviewState } from "@/lib/outcomes/inventory-review";
 import inventoryStyles from "./inventory-review.module.css";
 import { HardwareInventoryEditor } from "./hardware-inventory-editor";
 import { AgreementBreakdownEditor } from "./agreement-breakdown-editor";
@@ -308,6 +308,8 @@ function LifecyclePresentation({ project }: { project: Project }) {
 }
 
 function DeviceDetailPresentation({ project, onUpdate }: { project: Project; onUpdate?: (project: Project) => void }) {
+  const standaloneInventory = project.type === "inventory-report";
+  const [healthFilter, setHealthFilter] = useState<"all" | "storage" | "os">("all");
   const [reviewFilter, setReviewFilter] = useState<"all" | "retire" | "remove">("all");
   const [search, setSearch] = useState("");
   const editable = Boolean(onUpdate);
@@ -329,10 +331,13 @@ function DeviceDetailPresentation({ project, onUpdate }: { project: Project; onU
     storageAttention: storage.attention,
     storageReported: storage.reported,
   });
+  const ageCounts = inventoryAgeCounts(devices.map(inventoryAgeBand));
   const filteredDevices = useMemo(() => {
-    if (filter === "all") return devices;
-    if (filter === "storage") {
-      const storageDevices = devices.filter((device) => {
+    const ageDevices = filter === "all" || filter === "storage" || filter === "os" ? devices
+      : devices.filter((device) => (standaloneInventory ? inventoryAgeBand(device) : device.lifecycleStatus) === filter);
+    const health = standaloneInventory ? healthFilter : filter;
+    if (health === "storage") {
+      const storageDevices = ageDevices.filter((device) => {
         const status = storageStatus(device);
         return storage.attention ? status === "watch" || status === "critical" : status !== "unknown";
       });
@@ -343,8 +348,8 @@ function DeviceDetailPresentation({ project, onUpdate }: { project: Project; onU
         return (b.storagePercent || 0) - (a.storagePercent || 0);
       });
     }
-    if (filter === "os") {
-      const osDevices = devices.filter((device) => {
+    if (health === "os") {
+      const osDevices = ageDevices.filter((device) => {
         const status = osSupportStatus(device);
         return osSupport.attention ? status === "unsupported" || status === "ending-soon" : status !== "unknown";
       });
@@ -354,8 +359,8 @@ function DeviceDetailPresentation({ project, onUpdate }: { project: Project; onU
         return status || a.name.localeCompare(b.name);
       });
     }
-    return devices.filter((device) => device.lifecycleStatus === filter);
-  }, [devices, filter, osSupport.attention, storage.attention]);
+    return ageDevices;
+  }, [devices, filter, healthFilter, standaloneInventory, osSupport.attention, storage.attention]);
   const term = search.trim().toLowerCase();
   const visibleDevices = filteredDevices.filter((device) =>
     (reviewFilter === "all" || inventoryReviewState(project, device) === reviewFilter) &&
@@ -375,6 +380,31 @@ function DeviceDetailPresentation({ project, onUpdate }: { project: Project; onU
   ];
   return (
     <div className="presentation-section-layout">
+      {standaloneInventory ? <div className={inventoryStyles.toolbar} data-presentation-interactive="true">
+        <div className={inventoryStyles.ageStrip} role="group" aria-label="Filter equipment by age">
+          {INVENTORY_AGE_OPTIONS.map(({ key, label }) => <button key={key} type="button" data-age={key}
+            aria-pressed={filter === key} onClick={() => setFilter(key)}>
+            <strong>{ageCounts[key]}</strong><span>{label}</span>
+          </button>)}
+        </div>
+        <div className={inventoryStyles.tools}>
+          <label className={inventoryStyles.search}>Find a device
+            <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, serial, user or location" />
+          </label>
+          {(storage.reported > 0 || osSupport.reported > 0) && <label className={inventoryStyles.toolSelect}>Health checks
+            <select value={healthFilter} onChange={(event) => setHealthFilter(event.target.value as typeof healthFilter)}>
+              <option value="all">All checks</option>
+              {storage.reported > 0 && <option value="storage">Storage · {storage.attention ? storage.attention + " to review" : storage.reported + " reported"}</option>}
+              {osSupport.reported > 0 && <option value="os">OS support · {osSupport.attention ? osSupport.attention + " to review" : osSupport.reported + " reported"}</option>}
+            </select></label>}
+          <label className={inventoryStyles.toolSelect}>Review status
+            <select value={reviewFilter} onChange={(event) => setReviewFilter(event.target.value as typeof reviewFilter)}>
+              <option value="all">All statuses</option>
+              <option value="retire">To retire ({markedCounts.retire})</option>
+              <option value="remove">To remove ({markedCounts.remove})</option>
+            </select></label>
+        </div>
+      </div> : <>
       <div className="presentation-section-heading"><span className="presentation-kicker">Hardware inventory</span><h2>{hardwareNarrative.title}</h2><p>{hardwareNarrative.subtitle}</p></div>
       <div className="hardware-summary-ribbon five-up" role="group" aria-label="Filter hardware inventory by age status">{cards.map((card) => <button type="button" key={card.key} className={`${card.className} ${filter === card.key ? "active" : ""}`.trim()} aria-pressed={filter === card.key} onClick={() => setFilter(card.key)}><strong>{card.value}</strong><span>{card.label}</span></button>)}</div>
       <div className="inventory-health-panels">
@@ -388,11 +418,15 @@ function DeviceDetailPresentation({ project, onUpdate }: { project: Project; onU
             onClick={() => setReviewFilter(value)}>{value === "all" ? "All devices" : INVENTORY_REVIEW_LABELS[value]}<span>{value === "all" ? devices.length : markedCounts[value]}</span></button>)}
         </div>
       </div>}
-      <div className="inventory-filter-status"><strong>Showing {visibleDevices.length}</strong><span>{filterLabel}, sorted by priority</span></div>
+      </>}
+      {standaloneInventory ? (filter !== "all" || healthFilter !== "all" || reviewFilter !== "all" || Boolean(term)) &&
+        <div className={inventoryStyles.resultCount}><span>Showing {visibleDevices.length} of {devices.length} devices</span>
+          <button type="button" onClick={() => { setFilter("all"); setHealthFilter("all"); setReviewFilter("all"); setSearch(""); }}>Clear filters</button>
+        </div> : <div className="inventory-filter-status"><strong>Showing {visibleDevices.length}</strong><span>{filterLabel}, sorted by priority</span></div>}
       {!devices.length ? <div className="hardware-empty-state"><strong>The inventory summary was read, but the detailed device rows could not be structured.</strong><p>Attach a ScalePad PDF or supported device spreadsheet to populate the named inventory. The summary counts remain available for the review.</p></div> : visibleDevices.length ? <div className={`presentation-device-table-wrap ${inventoryStyles.tableWrap}`}><table className="presentation-device-table"><thead><tr><th>Device</th><th>Type</th><th>Device model</th><th>CPU / RAM</th><th>Storage</th><th>Operating system & support</th><th>Age</th><th>Warranty status</th><th>Last check-in</th><th>Age status</th></tr></thead><tbody>{visibleDevices.map((device, index) => {
         const state = inventoryReviewState(project, device);
         return <tr data-review={state} className={`device-row-${device.lifecycleStatus} device-row-type-${device.type} device-row-os-${osSupportStatus(device)}`} style={{ "--row-delay": `${Math.min(index, 18) * 38}ms` } as CSSProperties} key={inventoryReviewKey(device)}><td><strong>{clientDeviceDisplayName(device)}</strong><small>{[device.location, device.user || device.serial].filter(Boolean).join(" · ")}</small>
-          {editable ? <label className={inventoryStyles.mark} data-state={state} data-presentation-interactive="true"><span aria-hidden="true">{state === "retire" ? "◷" : state === "remove" ? "−" : "✓"}</span>
+          {editable ? <label className={inventoryStyles.mark} data-state={state} data-presentation-interactive="true">
             <select aria-label={`Review action for ${device.name}${device.location ? " at " + device.location : ""}`} value={state}
               onChange={(event) => onUpdate?.(withInventoryReviewState(getProject(project.id) ?? project, device, event.target.value as InventoryReviewState))}>
               {(["keep", "retire", "remove"] as const).map((option) => <option key={option} value={option}>{INVENTORY_REVIEW_LABELS[option]}</option>)}
@@ -594,7 +628,7 @@ export function ClientPresentation({ project, onUpdate, onClose, onDownloadPdf, 
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose, advance]);
 
-  return <div className="presentation-overlay" role="dialog" aria-modal="true" aria-label="Client presentation"><div className={inventoryOnly ? `presentation-shell ${inventoryStyles.reportShell}` : "presentation-shell"}><header className="presentation-topbar"><div className="presentation-brand"><img src="/advantage-mark.png" alt="" /><img className="presentation-wordmark" src="/advantage-wordmark-no-a.png" alt="Advantage Technologies" /></div>{inventoryOnly ? <strong className={inventoryStyles.reportTitle}>Inventory Report <span>{project.client.name}</span></strong> : <nav className="presentation-progress-nav" data-section-count={navSections.length} style={{ "--presentation-progress": `${sections.length > 1 ? (sectionIndex / (sections.length - 1)) * 100 : 100}%` } as CSSProperties}>{navSections.map((item) => <button key={item} type="button" className={activeNav === item ? "active" : sections.indexOf(item) < sectionIndex ? "complete" : "upcoming"} aria-current={activeNav === item ? "step" : undefined} onClick={() => navigateTo(item)}>{item === "server-roles" && !standalone ? "Server retirement" : sectionLabel(item)}</button>)}</nav>}<div className="presentation-topbar-actions"><button className="presentation-pdf" type="button" disabled={pdfBusy} onClick={onDownloadPdf} title={standalone ? "Download the internal Systems Engineering brief" : "Download the report PDF"}>{pdfBusy ? "Preparing PDF…" : standalone ? "Download SE brief" : "Download PDF"}</button><button className="presentation-close" type="button" onClick={onClose}>Close</button></div></header><main className={`presentation-stage presentation-stage-${section}`} aria-live="polite">{saveError && <p className="workspace-save-error" role="alert">{saveError}</p>}<div key={section} className={`presentation-slide-motion motion-${direction}`}>
+  return <div className="presentation-overlay" role="dialog" aria-modal="true" aria-label="Client presentation"><div className={inventoryOnly ? `presentation-shell ${inventoryStyles.reportShell}` : "presentation-shell"}><header className="presentation-topbar"><div className="presentation-brand"><img src="/advantage-mark.png" alt="" /><img className="presentation-wordmark" src="/advantage-wordmark-no-a.png" alt="Advantage Technologies" /></div>{inventoryOnly ? <div className={inventoryStyles.reportTitle}><h1>Inventory Report</h1><span>{project.client.name}</span></div> : <nav className="presentation-progress-nav" data-section-count={navSections.length} style={{ "--presentation-progress": `${sections.length > 1 ? (sectionIndex / (sections.length - 1)) * 100 : 100}%` } as CSSProperties}>{navSections.map((item) => <button key={item} type="button" className={activeNav === item ? "active" : sections.indexOf(item) < sectionIndex ? "complete" : "upcoming"} aria-current={activeNav === item ? "step" : undefined} onClick={() => navigateTo(item)}>{item === "server-roles" && !standalone ? "Server retirement" : sectionLabel(item)}</button>)}</nav>}<div className="presentation-topbar-actions"><button className="presentation-pdf" type="button" disabled={pdfBusy} onClick={onDownloadPdf} title={standalone ? "Download the internal Systems Engineering brief" : "Download the report PDF"}>{pdfBusy ? "Preparing PDF…" : standalone ? "Download SE brief" : "Download PDF"}</button><button className="presentation-close" type="button" onClick={onClose}>Close</button></div></header><main className={`presentation-stage presentation-stage-${section}`} aria-live="polite">{saveError && <p className="workspace-save-error" role="alert">{saveError}</p>}<div key={section} className={`presentation-slide-motion motion-${direction}`}>
     {isRetirementStep(section) && <ServerRetirementSlide stepId={section} project={project} onUpdate={onUpdate} topicIndex={topicIndex} onTopic={setTopicIndex} />}
     {section === "far" && <FarEvidencePresentation project={project} />}
     {section === "priorities" && <FarTopPrioritiesPresentation project={project} onUpdate={onUpdate} />}

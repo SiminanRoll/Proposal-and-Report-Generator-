@@ -1,5 +1,7 @@
 # Unreleased
 
+- Simplify the standalone Inventory Report with a centered title, equal-size age filters and uniform review controls. The PDF mirrors the counts, flags equipment lifecycle concerns and includes Patric’s replacement-planning contact information.
+
 - Fit the first inventory rows and review controls on laptop screens when opening the standalone Inventory Report.
 
 - Add a standalone Inventory Report with the THR hardware filters and reversible retirement and removal marks. Server Retirement now exports a concise internal Engineering brief. Included client THRs contain only the recorded client decision and follow-up.
