@@ -1,5 +1,7 @@
 # Unreleased
 
+- Improve contrast on the navy server retirement slides and move worksheet headings inside their cards. The closing slide and PDF now capture the client's cost review, technical questions, and decision. The Technology Consultant can copy the completed worksheet for Engineering once the client chooses planning.
+
 - Add an optional server retirement discussion to client Technology Health Reviews and a standalone Server Retirement presentation in the report generator. Both use the same saved dependency worksheet, identity choice, client preference, and PDF follow-up summary.
 
 - Make the cyber insurance questionnaire reference page an explicit, saved, default-off option in the THR security workspace. The complete supplemental page is included only when selected, independently of security findings and the safeguards review. Legacy reports default to omission on regeneration; previously downloaded PDFs remain unchanged.

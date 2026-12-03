@@ -28,31 +28,33 @@ test("legacy and unchecked THRs omit the entire discussion; standalone always in
 
 test("unknown answers, a cloud preference, or a saved incomplete destination cannot establish retirement readiness", () => {
   const review = model.retirementReview({ ...project, serverRetirement: {
-    direction: "cloud", identity: "invalid", acknowledgement: "invalid",
-    workloads: { accounting: { status: "confirmed", destination: " " }, printers: { status: "invalid" } },
+    direction: "cloud", identity: "invalid", acknowledgement: "invalid", costsReviewed: "true",
+    workloads: { accounting: { status: "confirmed", destination: " " }, printers: { status: "invalid" }, recovery: {status: "planned", destination: ""} },
   } });
   const result = model.retirementSummary(review);
   assert.equal(review.identity, "undecided");
   assert.equal(review.acknowledgement, "needed");
   assert.equal(result.open.length, model.WORKLOADS.length);
   assert.equal(result.accounted, 0);
-  assert.match(result.headline, /Confirm the remaining dependencies/);
+  assert.equal(review.costsReviewed, false);
+  assert.equal(result.ready, false);
+  assert.match(result.headline, /Technology Consultant/);
   review.workloads.printers = { status: "local", current: "Server print queue", destination: "" };
   assert.deepEqual(model.retirementSummary(review).local.map((item) => item.id), ["printers"]);
-  assert.match(model.retirementSummary(review).headline, /onsite server is still needed/);
+  assert.match(pdf.serverRetirementPdfPages({ ...project, type: "server-retirement", serverRetirement: review }, footer), /Still needs a server<\/b><span>Printers/);
 });
 
 test("identity, decline acknowledgement, and client preference remain distinct after review", () => {
   const review = model.retirementReview(project);
   for (const item of model.WORKLOADS) review.workloads[item.id] = { status: "unused", current: "", destination: "" };
-  assert.match(model.retirementSummary(review).headline, /how staff will sign in/);
+  assert.ok(model.retirementSummary(review).pending.some((item) => item.includes("sign-in")));
   review.identity = "domain";
-  assert.match(model.retirementSummary(review).headline, /domain controller/);
+  assert.match(model.retirementHandoff("Example", review), /Staff access: Local Active Directory/);
   review.identity = "workgroup";
-  assert.match(model.retirementSummary(review).headline, /sign the centralized identity acknowledgement/);
+  assert.match(model.retirementHandoff("Example", review), /Signature needed/);
   review.acknowledgement = "signed";
   review.direction = "onsite";
-  assert.match(model.retirementSummary(review).headline, /next replacement/);
+  assert.match(model.retirementSummary(review).followUp, /replacement costs/);
   const html = pdf.serverRetirementPdfPages({ ...project, includeServerRetirement: true, serverRetirement: review }, footer);
   assert.match(html, /Signed form confirmed/);
   assert.match(html, /Advantage 360/);
@@ -62,16 +64,42 @@ test("identity, decline acknowledgement, and client preference remain distinct a
   assert.doesNotMatch(entra, /Signed form confirmed/);
 });
 
+test("only an informed request for planning with a plan for every area is ready for Engineering", () => {
+  const review = model.retirementReview(project);
+  Object.assign(review, { direction: "proceed", identity: "entra", costNotes: "$300 setup and $20 per month", costsReviewed: true,
+    engineeringNotes: "Verify read-only access to the old records.", licensing: "Two named users" });
+  for (const item of model.WORKLOADS) review.workloads[item.id] = { status: "unused", current: "", destination: "" };
+  review.workloads["practice-management"] = { status: "planned", current: "Local software", destination: "Cloud edition plus a read-only archive" };
+  review.workloads.printers = { status: "local", current: "Server queue", destination: "Keep the print server" };
+  const ready = model.retirementSummary(review);
+  assert.equal(ready.ready, true);
+  assert.equal(ready.planned.length, 1);
+  assert.deepEqual(ready.pending, []);
+  for (const direction of ["undecided", "cloud", "onsite", "later"]) {
+    assert.equal(model.retirementSummary({ ...review, direction }).ready, false);
+  }
+  for (const change of [{ costsReviewed: false }, { costNotes: " " }, { identity: "undecided" }, { workloads: {} }]) {
+    const pending = model.retirementSummary({ ...review, ...change });
+    assert.equal(pending.ready, false);
+    assert.ok(pending.pending.length > 0);
+    assert.match(pending.followUp, /Technology Consultant/);
+  }
+  const notes = model.retirementHandoff("Example Office", review);
+  for (const expected of ["Example Office", ready.headline, "Proposed, needs verification", "Keep the print server", "Two named users", review.costNotes, review.engineeringNotes, "Follow-up owner: Technology Consultant"]) assert.ok(notes.includes(expected));
+  const html = pdf.serverRetirementPdfPages({ ...project, type: "server-retirement", serverRetirement: review }, footer);
+  for (const expected of [ready.headline, ready.followUp, review.costNotes, review.engineeringNotes, "Still needs a server", "Proposed for verification"]) assert.ok(html.includes(expected));
+});
+
 test("worksheet and PDF preserve client-entered answers across opt-out and a JSON round trip", () => {
   const review = model.retirementReview(project);
   review.workloads["imaging-3d"] = { current: "Local <scanner>", destination: "Vendor A & B", status: "confirmed" };
-  Object.assign(review, { identity: "entra", licensing: "$25/user/month, quoted", direction: "cloud", owner: "Office manager", timing: "Next Tuesday", nextStep: "Confirm the scanner's licensing key" });
+  Object.assign(review, { identity: "entra", licensing: "$25/user/month, quoted", direction: "cloud", owner: "Office manager", timing: "Next Tuesday", nextStep: "Confirm the scanner's licensing key", costNotes: "A & B", costsReviewed: true, engineeringNotes: "Verify <archive>" });
   const off = JSON.parse(JSON.stringify({ ...project, serverRetirement: review, includeServerRetirement: false }));
   assert.equal(pdf.serverRetirementPdfPages(off, footer), "");
   assert.deepEqual(model.retirementReview(off), review);
   const html = pdf.serverRetirementPdfPages({ ...off, includeServerRetirement: true }, footer);
-  for (const value of ["Local &lt;scanner&gt;", "Vendor A &amp; B", "Explore moving to the cloud", "Office manager", "Next Tuesday", "$25/user/month, quoted", "Destination confirmed"]) assert.ok(html.includes(value));
-  assert.ok(!html.includes("<scanner>"));
+  for (const value of ["Local &lt;scanner&gt;", "Vendor A &amp; B", "Explore moving to the cloud", "Office manager", "Next Tuesday", "$25/user/month, quoted", "Destination confirmed", "A &amp; B", "Verify &lt;archive&gt;"]) assert.ok(html.includes(value));
+  assert.doesNotMatch(html, /<scanner>|<archive>/);
 });
 
 test("portable backup schema recognizes the standalone type and all worksheet choices", () => {
@@ -82,4 +110,7 @@ test("portable backup schema recognizes the standalone type and all worksheet ch
   assert.deepEqual(fields.workloads.additionalProperties.properties.status.enum, Object.keys(model.WORKLOAD_STATUS));
   assert.deepEqual(fields.identity.enum, Object.keys(model.IDENTITY_PATHS));
   assert.deepEqual(fields.direction.enum, Object.keys(model.CLIENT_DIRECTIONS));
+  assert.equal(fields.costsReviewed.type, "boolean");
+  assert.equal(fields.costNotes.type, "string");
+  assert.equal(fields.engineeringNotes.type, "string");
 });
