@@ -65,7 +65,7 @@
 .choiceCard .icon { margin-bottom: 10px; }
 .choiceCard strong { color: var(--ice); font-size: clamp(1.15rem,1.7vw,1.55rem); letter-spacing: -.025em; line-height: 1.15; }
 .choiceCard > span:last-child { line-height: 1.45; }
-.choiceCard input { position: absolute; right: 15px; top: 16px; margin: 0; width: 18px; height: 18px; appearance: none; border: 1.5px solid #8ba4ba; border-radius: 50%; }
+.choiceCard input { position: absolute; right: 15px; top: 16px; box-sizing: border-box; margin: 0; padding: 0; width: 18px; height: 18px; appearance: none; border: 1.5px solid #8ba4ba; border-radius: 50%; background: transparent; }
 .choiceCard[data-selected="true"] { border-color: #87dac9; background: #173e4c; }
 .quietChoice, .textAction { border-radius: 5px; padding: 4px 0; color: var(--mint); font-weight: 610; }
 .quietChoice { margin-top: 13px; }
