@@ -18,7 +18,7 @@ async function pageHeading(page, text) {
   await page.getByRole("heading", { name: text, exact: true }).waitFor();
 }
 
-async function checkWorksheetLayout(page, filename) {
+async function checkWorksheetLayout(page, filename, expectedColumns = 1) {
   const stage = page.locator(".presentation-stage");
   await stage.evaluate((node) => { node.scrollTop = 0; });
   const shot = await page.screenshot({ path: path.join(output, filename), animations: "disabled" });
@@ -45,7 +45,10 @@ async function checkWorksheetLayout(page, filename) {
     const heading = node.querySelector("header");
     const headerX = heading.getBoundingClientRect().left - 4;
     const cards = [...node.querySelectorAll('[role="group"]')];
-    const first = cards[0].getBoundingClientRect();
+    const boxes = cards.map((card) => card.getBoundingClientRect());
+    const first = boxes[0];
+    const columns = Math.abs(first.top - boxes[1].top) < 2 ? 2 : 1;
+    const stageBox = node.getBoundingClientRect();
     return {
       contrast: [...heading.querySelectorAll(":scope > span, h2, p")].map((el) => contrast(el, headerX))
         .concat(contrast(cards[0].querySelector("h3"), first.x + 7)),
@@ -56,21 +59,29 @@ async function checkWorksheetLayout(page, filename) {
         const fields = card.querySelector("label").getBoundingClientRect();
         return [title.top - box.top, title.left - box.left, prompt.top - title.bottom, fields.top - prompt.bottom];
       }),
-      gaps: cards.slice(1).map((card, i) => card.getBoundingClientRect().top - cards[i].getBoundingClientRect().bottom),
+      columns,
+      rowGap: boxes[columns].top - first.bottom,
+      columnGap: columns === 2 ? boxes[1].left - first.right : null,
+      entireWorksheetVisible: boxes.every((box) => box.top >= stageBox.top && box.bottom <= stageBox.bottom + 1),
       fits: node.scrollWidth <= node.clientWidth + 2 && document.documentElement.scrollWidth <= innerWidth + 2,
     };
   }, shot.toString("base64"));
   assert.equal(metrics.cards.length, 4);
   assert.ok(metrics.contrast.every((ratio) => ratio >= 4.5), `worksheet contrast: ${metrics.contrast}`);
   assert.ok(metrics.cards.every(([top, left, promptGap, fieldGap]) => top >= 12 && left >= 12 && promptGap >= 3 && fieldGap >= 8), `worksheet spacing: ${metrics.cards}`);
-  assert.ok(metrics.gaps.every((gap) => gap >= 12));
+  assert.equal(metrics.columns, expectedColumns);
+  assert.ok(metrics.rowGap >= 12);
+  if (expectedColumns === 2) {
+    assert.ok(metrics.columnGap >= 12);
+    assert.ok(metrics.entireWorksheetVisible, "all four cards fit above the presentation footer");
+  }
   assert.ok(metrics.fits, "worksheet fits viewport width");
 }
 
 async function verify() {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
   page.setDefaultTimeout(18000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -89,6 +100,8 @@ async function verify() {
     await pageHeading(page, "Where will your applications run?");
     const imaging = page.getByRole("group", { name: "3D imaging", exact: true });
     await checkWorksheetLayout(page, "desktop-worksheet.png");
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await checkWorksheetLayout(page, "laptop-worksheet.png", 2);
     const practice = page.getByRole("group", { name: "Practice management", exact: true });
     await practice.getByLabel("After the change").fill("Cloud service plus a read-only archive");
     await practice.getByLabel("After the change").press("Tab");
@@ -117,6 +130,7 @@ async function verify() {
       await page.getByRole("group", { name, exact: true }).getByLabel("Review status").selectOption("unused");
     }
     await nav.getByRole("button", { name: "Office resources", exact: true }).click();
+    await checkWorksheetLayout(page, "laptop-resources.png", 2);
     for (const select of await page.getByLabel("Review status").all()) await select.selectOption("unused");
     await nav.getByRole("button", { name: "Next step" }).click();
     await pageHeading(page, "Ready for Engineering review");
