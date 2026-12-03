@@ -71,14 +71,17 @@
             "properties": {
               "current": { "type": "string" },
               "destination": { "type": "string" },
-              "status": { "enum": ["open", "confirmed", "local", "unused"] }
+              "status": { "enum": ["open", "planned", "confirmed", "local", "unused"] }
             }
           }
         },
         "identity": { "enum": ["undecided", "domain", "entra", "workgroup"] },
         "acknowledgement": { "enum": ["needed", "requested", "signed"] },
         "licensing": { "type": "string" },
-        "direction": { "enum": ["undecided", "onsite", "cloud", "later"] },
+        "direction": { "enum": ["undecided", "onsite", "cloud", "proceed", "later"] },
+        "costsReviewed": { "type": "boolean" },
+        "costNotes": { "type": "string" },
+        "engineeringNotes": { "type": "string" },
         "nextStep": { "type": "string" },
         "owner": { "type": "string" },
         "timing": { "type": "string" }

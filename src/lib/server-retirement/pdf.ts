@@ -32,7 +32,8 @@ export const SERVER_RETIREMENT_PDF_CSS = `
 .sr-pdf .sr-entry b,.sr-pdf .sr-entry span {display:block}
 .sr-pdf .sr-entry b {color:#32645f; font-size:11px}
 .sr-pdf .sr-entry span {font-size:14px; line-height:1.35; white-space:pre-wrap}
-.sr-pdf .sr-followup {display:grid; gap:8px; margin:12px 0}
+.sr-pdf .sr-followup {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 16px; margin:12px 0}
+.sr-pdf .sr-pending {margin:6px 0 10px; padding-left:18px; font-size:13px}
 .sr-pdf .pdf-page-footer {display:flex; align-items:center; justify-content:space-between; gap:12px; border-top:1px solid #cbdadc; padding-top:8px; margin-top:16px; font-size:10px; color:#405c6d}
 .sr-pdf .pdf-brand-identity {display:inline-flex; align-items:center; gap:4px}
 .sr-pdf .pdf-brand-mark {width:24px; height:24px}
@@ -63,11 +64,16 @@ export function serverRetirementPdfPages(project: Project, footer: (label: strin
     + (review.identity === "entra" ? entry("Licensing estimate and billing period", review.licensing) : "")
     + (review.identity === "workgroup" ? entry("Acknowledgement form", ACKNOWLEDGEMENTS[review.acknowledgement]) : "")
     + `<p>${esc(IDENTITY_CONTROLS)}</p><p>${esc(COMPLIANCE_NOTE)}</p>`);
-  const decision = page("Client preference and follow-up", `<h3>${esc(summary.headline)}</h3><p>${summary.accounted} of ${WORKLOADS.length} areas reviewed.</p>
+  const decision = page("Client preference and follow-up", `<h3>${esc(summary.headline)}</h3><p>${esc(summary.followUp)}</p>
+    ${review.direction === "proceed" && !summary.ready ? `<ul class="sr-pending">${summary.pending.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}
+    <p>${summary.accounted} of ${WORKLOADS.length} areas reviewed.</p>
     <div class="sr-followup">${entry("Client preference", CLIENT_DIRECTIONS[review.direction])}
-    ${summary.local.length ? entry("Needs a server", summary.local.map((item) => item.label).join(", ")) : ""}
-    ${summary.open.length ? entry("Still to confirm", summary.open.map((item) => item.label).join(", ")) : ""}
     ${entry("Staff access", IDENTITY_PATHS[review.identity].label)}
-    ${entry("Agreed next step", review.nextStep)}${entry("Follow-up owner", review.owner)}${entry("Timing", review.timing)}</div>`);
+    ${summary.open.length ? entry("Still to confirm", summary.open.map((item) => item.label).join(", ")) : ""}
+    ${summary.planned.length ? entry("Proposed for verification", summary.planned.map((item) => item.label).join(", ")) : ""}
+    ${summary.local.length ? entry("Still needs a server", summary.local.map((item) => item.label).join(", ")) : ""}
+    ${entry("One-time and recurring costs discussed", review.costNotes)}${entry("Client understands the costs", review.costsReviewed ? "Yes" : "To confirm")}
+    ${entry("Questions for Engineering", review.engineeringNotes || "None recorded")}${entry("Agreed next step", review.nextStep)}
+    ${entry("Follow-up owner", review.owner || "Technology Consultant")}${entry("Timing", review.timing)}</div>`);
   return comparison + worksheets + identity + decision;
 }

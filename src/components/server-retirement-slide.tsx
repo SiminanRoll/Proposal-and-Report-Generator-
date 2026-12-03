@@ -1,10 +1,11 @@
 "use client";
 
+import { useRef, useState } from "react";
 import type { Project } from "@/lib/projects/types";
 import {
   ACKNOWLEDGEMENTS, CLIENT_DIRECTIONS, COMPLIANCE_NOTE, IDENTITY_CONTROLS, IDENTITY_PATHS, OPENING,
   RETIREMENT_STEPS, SERVER_COMPARISON, SERVER_ROLES, WORKLOADS, WORKLOAD_STATUS,
-  retirementReview, retirementSummary, workloadAnswer,
+  needsDestination, retirementHandoff, retirementReview, retirementSummary, workloadAnswer,
   type RetirementStep, type ServerRetirementReview, type WorkloadAnswer, type WorkloadId,
 } from "@/lib/server-retirement/review";
 import styles from "./server-retirement.module.css";
@@ -36,14 +37,28 @@ export function ServerRetirementSlide({ project, stepId, onUpdate }: {
   const index = RETIREMENT_STEPS.findIndex((item) => item.id === stepId);
   const step = RETIREMENT_STEPS[index];
   const summary = retirementSummary(review);
+  const notesField = useRef<HTMLTextAreaElement>(null);
+  const [copyStatus, setCopyStatus] = useState("");
 
   function save(changes: Partial<ServerRetirementReview>) {
     onUpdate({ ...project, serverRetirement: { ...review, ...changes }, updatedAt: new Date().toISOString() });
   }
   function saveWorkload(id: WorkloadId, changes: Partial<WorkloadAnswer>) {
     const row = { ...workloadAnswer(review, id), ...changes };
-    if (!row.destination && row.status === "confirmed") row.status = "open";
+    if (!row.destination && needsDestination(row.status)) row.status = "open";
     save({ workloads: { ...review.workloads, [id]: row } });
+  }
+  async function copyNotes() {
+    const field = notesField.current;
+    if (!field) return;
+    try {
+      await navigator.clipboard.writeText(field.value);
+      setCopyStatus("Notes copied.");
+    } catch {
+      field.focus();
+      field.select();
+      setCopyStatus("Notes selected. Use your device’s Copy command.");
+    }
   }
 
   return <section className={styles.slide} aria-labelledby="retirement-slide-title">
@@ -69,16 +84,16 @@ export function ServerRetirementSlide({ project, stepId, onUpdate }: {
     {(stepId === "server-applications" || stepId === "server-resources") && <div className={styles.worksheet}>
       {WORKLOADS.filter((item) => item.step === stepId).map((item) => {
         const row = workloadAnswer(review, item.id);
-        return <fieldset key={item.id} className={styles.workload}>
-          <legend>{item.label}</legend><p>{item.prompt}</p>
+        return <div key={item.id} className={styles.workload} role="group" aria-labelledby={`retirement-${item.id}`}>
+          <h3 id={`retirement-${item.id}`}>{item.label}</h3><p>{item.prompt}</p>
           <div className={styles.fields}>
             <AnswerField label="Today" value={row.current} placeholder="Current system or host" onSave={(current) => saveWorkload(item.id, { current })} />
             <AnswerField label="After the change" value={row.destination} placeholder="Planned system or host" onSave={(destination) => saveWorkload(item.id, { destination })} />
             <label className={styles.field}><span>Review status</span><select value={row.status} onChange={(event) => saveWorkload(item.id, { status: event.target.value as WorkloadAnswer["status"] })}>
-              {Object.entries(WORKLOAD_STATUS).map(([value, label]) => <option key={value} value={value} disabled={value === "confirmed" && !row.destination.trim()}>{label}</option>)}
+              {(Object.keys(WORKLOAD_STATUS) as WorkloadAnswer["status"][]).map((value) => <option key={value} value={value} disabled={needsDestination(value) && !row.destination.trim()}>{WORKLOAD_STATUS[value]}</option>)}
             </select></label>
           </div>
-        </fieldset>;
+        </div>;
       })}
     </div>}
 
@@ -99,18 +114,30 @@ export function ServerRetirementSlide({ project, stepId, onUpdate }: {
     </>}
 
     {stepId === "server-decision" && <>
-      <div className={styles.summary}><div><span>{summary.accounted} of {WORKLOADS.length} areas reviewed</span><h3>{summary.headline}</h3></div>
-        {summary.local.length > 0 && <p><strong>Needs a server</strong> {summary.local.map((item) => item.label).join(", ")}</p>}
-        {summary.open.length > 0 && <p><strong>To confirm</strong> {summary.open.map((item) => item.label).join(", ")}</p>}
-        <p><strong>Staff access</strong> {IDENTITY_PATHS[review.identity].label}{review.identity === "workgroup" && ` · ${ACKNOWLEDGEMENTS[review.acknowledgement]}`}</p>
-      </div>
       <div className={styles.decisionFields}>
         <label className={styles.field}><span>Client preference</span><select value={review.direction} onChange={(event) => save({ direction: event.target.value as ServerRetirementReview["direction"] })}>
           {Object.entries(CLIENT_DIRECTIONS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
+        <div className={styles.costFields}>
+          <AnswerField label="One-time and recurring costs discussed" value={review.costNotes} onSave={(costNotes) => save({ costNotes, costsReviewed: false })} maxLength={240} placeholder="Setup or project costs, monthly fees, and billing terms" />
+          <label className={styles.costCheck}><input type="checkbox" checked={review.costsReviewed} onChange={(event) => save({ costsReviewed: event.target.checked })} /><span>Client understands the costs discussed</span></label>
+        </div>
+        <AnswerField label="Questions for Engineering" value={review.engineeringNotes} onSave={(engineeringNotes) => save({ engineeringNotes })} maxLength={320} placeholder="Vendor support, access to older records, or workstation suitability" />
         <AnswerField label="Agreed next step" value={review.nextStep} onSave={(nextStep) => save({ nextStep })} maxLength={240} placeholder="What did we agree to do?" />
-        <AnswerField label="Follow-up owner" value={review.owner} onSave={(owner) => save({ owner })} maxLength={80} placeholder="Person or team" />
+        <AnswerField label="Follow-up owner" value={review.owner} onSave={(owner) => save({ owner })} maxLength={80} placeholder="Technology Consultant" />
         <AnswerField label="Timing" value={review.timing} onSave={(timing) => save({ timing })} maxLength={80} placeholder="When should we follow up?" />
+      </div>
+      <div className={styles.summary}>
+        <span>{summary.accounted} of {WORKLOADS.length} areas reviewed</span><h3>{summary.headline}</h3><p>{summary.followUp}</p>
+        {review.direction === "proceed" && !summary.ready && <ul>{summary.pending.map((item) => <li key={item}>{item}</li>)}</ul>}
+        {summary.open.length > 0 && <p><strong>To confirm</strong> {summary.open.map((item) => item.label).join(", ")}</p>}
+        {summary.planned.length > 0 && <p><strong>Proposed for verification</strong> {summary.planned.map((item) => item.label).join(", ")}</p>}
+        {summary.local.length > 0 && <p><strong>Still needs a server</strong> {summary.local.map((item) => item.label).join(", ")}</p>}
+        <p><strong>Staff access</strong> {IDENTITY_PATHS[review.identity].label}{review.identity === "workgroup" && ` · ${ACKNOWLEDGEMENTS[review.acknowledgement]}`}</p>
+        <details className={styles.handoffNotes} onToggle={() => setCopyStatus("")}><summary>{summary.ready ? "Engineering handoff notes" : "Discussion notes"}</summary>
+          <textarea ref={notesField} aria-label="Notes from this discussion" readOnly rows={6} value={retirementHandoff(project.client.name, review)} />
+          <button type="button" onClick={copyNotes}>Copy notes</button><span role="status">{copyStatus}</span>
+        </details>
       </div>
     </>}
   </section>;
