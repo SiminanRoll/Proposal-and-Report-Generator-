@@ -1,6 +1,6 @@
 import { PATRIC_CONTACT } from "./consultant-contacts";
 import type { WarrantyStatus } from "./client-report-data-core";
-import { INVENTORY_AGE_OPTIONS, INVENTORY_REVIEW_LABELS, inventoryAgeCounts, type InventoryAgeBand } from "./inventory-review";
+import { INVENTORY_AGE_OPTIONS, INVENTORY_REVIEW_LABELS, inventoryAgeCounts, inventoryAgeLabel, type InventoryAgeBand } from "./inventory-review";
 
 export const INVENTORY_PDF_CSS = `
 .pdf-full-inventory-page .pdf-section-header{margin-bottom:.12in!important}
@@ -119,7 +119,7 @@ function rowHtml(row: ClientInventoryPdfRow, standalone: boolean): string {
   const statusDetail = row.concerns.join(" · ") || (row.tone === "informational"
     ? "Lifecycle not rated for this device type"
     : "No flagged concerns in available data");
-  const ageLabel = standalone && INVENTORY_AGE_OPTIONS.find(({ key }) => key === row.ageBand)?.label;
+  const ageLabel = standalone && inventoryAgeLabel(row.ageBand);
   const mark = INVENTORY_REVIEW_LABELS[row.reviewState ?? "keep"];
   const marked = row.reviewState === "retire" || row.reviewState === "remove";
   return `<tr${marked ? ` data-review="${row.reviewState}"` : ""} class="pdf-inventory-row ${row.tone}" data-inventory-device="true" data-inventory-status="${row.tone}">

@@ -18,6 +18,15 @@ export function inventoryAgeBand(device: ClientReportDevice): InventoryAgeBand |
     ? device.lifecycleStatus : undefined;
 }
 
+export function inventoryAgeLabel(band?: InventoryAgeBand): string | undefined {
+  return INVENTORY_AGE_OPTIONS.find(({ key }) => key === band)?.label;
+}
+
+export function hasReportedInventoryGraphics(value?: string): value is string {
+  const name = value?.trim();
+  return Boolean(name && !/^(not reported|not included in source export|unknown)$/i.test(name));
+}
+
 export function inventoryAgeCounts(bands: (InventoryAgeBand | undefined)[]) {
   const counts = { all: bands.length, current: 0, "due-soon": 0, overdue: 0, unknown: 0 };
   for (const band of bands) if (band) counts[band]++;

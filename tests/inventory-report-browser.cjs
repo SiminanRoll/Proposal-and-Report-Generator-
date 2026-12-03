@@ -88,6 +88,14 @@ async function verify() {
     await checkCenteredHeading(page, 1280, 720);
     assert.equal(await page.locator(".presentation-progress-nav").count(), 0);
     assert.equal(await page.getByRole("button", { name: "Next", exact: true }).count(), 0);
+    assert.equal(await rows.filter({ hasText: "DEMO-FRONT" }).locator("td").last().textContent(), "Current");
+    assert.equal(await rows.locator(".presentation-model-gpu").count(), 0, "omit graphics when the source has no model");
+    const wordLines = await rows.first().locator("td").nth(1).locator("span").evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
+    });
+    assert.equal(wordLines, 1, "a device type fits the laptop column");
     const openingRows = await rows.evaluateAll(list => list.slice(0, 2).map(row => row.getBoundingClientRect().bottom));
     assert.ok(openingRows.length === 2 && openingRows.every(bottom => bottom <= 720), "the first two devices are readable when the report opens on a laptop");
     await page.screenshot({ path: path.join(output, "inventory-review-laptop.png") });

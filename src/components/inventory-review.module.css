@@ -68,6 +68,7 @@
 .toolSelect:last-child select { width: 142px; }
 .resultCount { display: flex; gap: 12px; align-items: center; margin: -4px 0 10px; color: #cfdfeb; font-size: 12px; }
 .resultCount button { padding: 2px; border: 0; background: transparent; color: #9be7d9; font: inherit; text-decoration: underline; cursor: pointer; }
+.reportShell .deviceType { font-size: 10px; line-height: 1.25; font-weight: 600; color: #415971; overflow-wrap: normal; word-break: normal; }
 .reportShell .tableWrap :global(.presentation-device-table) td { font-size: 11px !important; }
 .reportShell .tableWrap :global(.presentation-device-table) td small { font-size: 9px !important; }
 .reportShell .tableWrap :global(.presentation-device-table) th { font-size: 9px !important; }
