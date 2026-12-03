@@ -1,5 +1,7 @@
 # Unreleased
 
+- Fit the first inventory rows and review controls on laptop screens when opening the standalone Inventory Report.
+
 - Add a standalone Inventory Report with the THR hardware filters and reversible retirement and removal marks. Server Retirement now exports a concise internal Engineering brief. Included client THRs contain only the recorded client decision and follow-up.
 
 - Rename the first server retirement closing choice to “Plan to retire server” in the presentation, client PDF, and consultant notes.
