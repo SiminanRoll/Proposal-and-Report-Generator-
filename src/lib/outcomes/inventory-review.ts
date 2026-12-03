@@ -7,8 +7,7 @@ export const INVENTORY_REVIEW_LABELS = { keep: "In inventory", retire: "To retir
 export function inventoryReviewKey(device: ClientReportDevice): string {
   if (device.sourceDeviceId) return "id:" + device.sourceDeviceId;
   const normalize = (value: string) => (value || "").trim().toLowerCase();
-  if (!device.authoritative && device.serial?.trim()) return JSON.stringify(["serial", device.type, normalize(device.serial)]);
-  return JSON.stringify(["device", device.type, normalize(device.location), normalize(device.sourceDeviceName || device.name)]);
+  return JSON.stringify(["device", device.type, normalize(device.location), normalize(device.sourceDeviceName || device.name), normalize(device.serial)]);
 }
 
 export function inventoryReviewState(project: Project, device: ClientReportDevice): InventoryReviewState {

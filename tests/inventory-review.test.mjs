@@ -17,6 +17,7 @@ test("device marks survive reordering, renaming sourced devices and clearing a s
   assert.equal(Object.keys(edited.inventoryReviewMarks).length, 1);
   const first = { name: "FRONT", location: "North", type: "workstation" };
   assert.notEqual(marks.inventoryReviewKey(first), marks.inventoryReviewKey({ ...first, location: "South" }));
+  assert.notEqual(marks.inventoryReviewKey({ ...first, serial: "OEM" }), marks.inventoryReviewKey({ ...first, name: "SPARE", serial: "OEM" }));
   const schema = JSON.parse(fs.readFileSync(new URL("../schemas/project.schema.json", import.meta.url)));
   assert.ok(schema.properties.type.enum.includes("inventory-report"));
   assert.deepEqual(schema.properties.inventoryReviewMarks.additionalProperties.enum, ["retire", "remove"]);
