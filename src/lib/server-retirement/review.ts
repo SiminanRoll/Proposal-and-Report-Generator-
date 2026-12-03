@@ -1,12 +1,12 @@
 import type { Project } from "../projects/types";
 
 export const RETIREMENT_STEPS = [
-  { id: "server-roles", label: "Server roles", title: "What still runs on your server?", prompt: "If your server were unavailable tomorrow, which parts of the workday would stop?" },
-  { id: "server-options", label: "Compare options", title: "Keep a server or move to the cloud?", prompt: "Compare the two options against the way your team works, what it can spend, and how it handles an outage." },
-  { id: "server-applications", label: "Applications", title: "Where will your applications run?", prompt: "For each application, record what you use today, the proposed destination, and what still needs verification." },
-  { id: "server-resources", label: "Office resources", title: "What else depends on the server?", prompt: "Walk through a normal workday, from opening a shared file to printing, sending reminders, and recovering data." },
-  { id: "server-identity", label: "Staff access", title: "How will staff sign in?", prompt: "Application hosting and staff access are separate decisions. Which approach fits your office?" },
-  { id: "server-decision", label: "Next step", title: "What would you like to do next?", prompt: "Your Technology Consultant reviews the options and costs with you. If you choose to proceed, our systems engineers verify the details and prepare a migration plan." },
+  { id: "server-roles", label: "Server roles", title: "What still runs on your server?", prompt: "If the server went offline this morning, what would your team miss first?" },
+  { id: "server-options", label: "Compare options", title: "Keep a server or move to the cloud?", prompt: "What matters most to your office?" },
+  { id: "server-applications", label: "Applications", title: "Where will your applications run?", prompt: "Pick a possible home for each application. We’ll check what your vendors support." },
+  { id: "server-resources", label: "Office resources", title: "What else does your office rely on?", prompt: "Think through a normal workday, from finding a file to using a printer." },
+  { id: "server-identity", label: "Staff access", title: "How would you like staff to sign in?", prompt: "Think about someone starting a new job or switching desks." },
+  { id: "server-decision", label: "Next step", title: "What would you like to do next?", prompt: "Choose the direction that feels right for your office." },
 ] as const;
 
 export type RetirementStep = (typeof RETIREMENT_STEPS)[number]["id"];
@@ -20,24 +20,76 @@ export const SERVER_ROLES = [
 export const OPENING = "Moving practice management software to the cloud changes one part of the office. Before retiring the onsite server, trace each job it still performs.";
 
 export const SERVER_COMPARISON = [
-  { topic: "Daily work", local: "Keep vendor-supported local applications, imaging, and shared resources close to the team.", cloud: "Use cloud applications and files across offices. Check compatibility for imaging, 3D equipment, and older integrations." },
-  { topic: "Internet outages", local: "Local applications may keep working when the internet is down. Check which functions still need an online service.", cloud: "Cloud applications depend on the internet and the provider. Agree on what staff can do during an outage." },
-  { topic: "Cost over time", local: "Budget for hardware up front and for its eventual replacement, support, and backup. Existing capacity may serve additional staff.", cloud: "Retiring hardware can lower replacement costs. Compare recurring fees as users, storage, and services grow." },
-  { topic: "Growth and support", local: "Plan capacity, remote access, and connections between locations. The server still needs maintenance and recovery coverage.", cloud: "Providers maintain the hosted infrastructure. Plan licensing, device management, user access, backup, and recovery for your office." },
+  { topic: "Daily work", local: "Staff use office applications, images, and files on the local network.", cloud: "Staff can reach supported apps and files across offices. We’ll check your imaging equipment and add-ons." },
+  { topic: "Internet outages", local: "Some local tools can keep working if the internet goes down.", cloud: "Online tools depend on your connection and provider. We’ll discuss what staff can do during an outage." },
+  { topic: "Cost over time", local: "Budget for the server, backup, support, and eventual replacement.", cloud: "Compare the cost of moving with monthly fees for users, storage, and services." },
+  { topic: "Growth and support", local: "New staff or locations may need more capacity or remote access.", cloud: "You can add users and storage as you grow. Access, device support, and backup still need a plan." },
 ];
 
 export const WORKLOADS = [
-  { id: "practice-management", step: "server-applications", label: "Practice management", prompt: "Which system or cloud edition supports your schedule, charts, and integrations? How will staff get read-only access to older records?" },
-  { id: "imaging-2d", step: "server-applications", label: "2D imaging", prompt: "Where will images and the database live? Ask the vendor about capture devices and licensing keys." },
-  { id: "imaging-3d", step: "server-applications", label: "3D imaging", prompt: "Confirm the supported host for the scanner, viewer, and 3D data. Check workstation or NAS support with the vendor." },
-  { id: "accounting", step: "server-applications", label: "Accounting", prompt: "Who uses the company file? Check local hosting or a supported move to QuickBooks Online or Sage Online." },
-  { id: "documents", step: "server-resources", label: "Shared documents", prompt: "Where will shared folders and files stored only on PCs live? Consider SharePoint, OneDrive, Google Drive, Dropbox, a NAS, or a supported workstation." },
-  { id: "printers", step: "server-resources", label: "Printers", prompt: "Can staff print directly over the network? For a workstation share, check the connecting devices against Windows limits." },
-  { id: "integrations", step: "server-resources", label: "Other applications and devices", prompt: "Check patient reminders, Weave, licensing services, and any other add-ons with the software vendor." },
-  { id: "recovery", step: "server-resources", label: "Backup and recovery", prompt: "Who protects each remaining data set, where are the copies, and how would the office recover it?" },
+  {
+    id: "practice-management", step: "server-applications", label: "Practice management",
+    question: "Where would you like to manage schedules and charts?",
+    hint: "Will staff need read-only access to older records after a switch?",
+    options: ["Cloud practice software"],
+    prompt: "Which system or cloud edition supports your schedule, charts, and integrations? How will staff get read-only access to older records?",
+  },
+  {
+    id: "imaging-2d", step: "server-applications", label: "2D imaging",
+    question: "Where should staff open everyday X-rays?",
+    hint: "Think about the sensors and imaging software you already use.",
+    options: ["Cloud imaging service", "Imaging workstation"],
+    prompt: "Where will images and the database live? Ask the vendor about capture devices and licensing keys.",
+  },
+  {
+    id: "imaging-3d", step: "server-applications", label: "3D imaging",
+    question: "Where should staff view 3D scans?",
+    hint: "Which rooms need access to the scanner, viewer, and saved scans?",
+    options: ["3D workstation", "Network storage"],
+    prompt: "Confirm the supported host for the scanner, viewer, and 3D data. Check workstation or NAS support with the vendor.",
+  },
+  {
+    id: "accounting", step: "server-applications", label: "Accounting",
+    question: "Where would you like to keep the books?",
+    hint: "Who in the office or at your accounting firm needs the company file?",
+    options: ["Online accounting", "Office computer"],
+    prompt: "Who uses the company file? Check local hosting or a supported move to QuickBooks Online or Sage Online.",
+  },
+  {
+    id: "documents", step: "server-resources", label: "Shared documents",
+    question: "Where should your team find shared files?",
+    hint: "Remember any files saved only on someone’s computer.",
+    options: ["Shared cloud folder", "Network storage"],
+    prompt: "Where will shared folders and files stored only on PCs live? Consider SharePoint, OneDrive, Google Drive, Dropbox, a NAS, or a supported workstation.",
+  },
+  {
+    id: "printers", step: "server-resources", label: "Printers",
+    question: "How should staff connect to the printers?",
+    hint: "Think about which desks need to print labels, forms, or statements.",
+    options: ["Direct network connection", "Shared office computer"],
+    prompt: "Can staff print directly over the network? For a workstation share, check the connecting devices against Windows limits.",
+  },
+  {
+    id: "integrations", step: "server-resources", label: "Other applications and devices",
+    question: "Where will your other tools run?",
+    hint: "Think about reminders, messaging, and devices that connect to your main software.",
+    options: ["With the software provider", "Office computer"],
+    prompt: "Check patient reminders, Weave, licensing services, and any other add-ons with the software vendor.",
+  },
+  {
+    id: "recovery", step: "server-resources", label: "Backup and recovery",
+    question: "Where should backup copies be kept?",
+    hint: "If a file disappeared tomorrow, who would help you get it back?",
+    options: ["Onsite and in the cloud", "Cloud backup"],
+    prompt: "Who protects each remaining data set, where are the copies, and how would the office recover it?",
+  },
 ] as const;
 
 export type WorkloadId = (typeof WORKLOADS)[number]["id"];
+
+export function workloadTopics(step: string) {
+  return WORKLOADS.filter((item) => item.step === step);
+}
 export const WORKLOAD_STATUS = { open: "To confirm", planned: "Proposed, needs verification", confirmed: "Destination confirmed", local: "Server still required", unused: "Not in use" } as const;
 export type WorkloadAnswer = { current: string; destination: string; status: keyof typeof WORKLOAD_STATUS };
 export const IDENTITY_PATHS = {
@@ -50,6 +102,18 @@ export const IDENTITY_CONTROLS = "Discuss named accounts, permissions, workstati
 export const COMPLIANCE_NOTE = "For offices subject to HIPAA, identity is one part of the security program. Risk analysis, risk management, and administrative, physical, and technical safeguards also apply.";
 export const ACKNOWLEDGEMENTS = { needed: "Signature needed", requested: "Form requested", signed: "Signed form confirmed" } as const;
 export const CLIENT_DIRECTIONS = { undecided: "Still deciding", onsite: "Keep or replace the onsite server", cloud: "Explore moving to the cloud", proceed: "Proceed to Engineering planning", later: "Revisit later" } as const;
+export const CLIENT_NEXT_STEPS = {
+  undecided: { label: "Still deciding", detail: "Your Technology Consultant can help you compare the options when you’re ready." },
+  cloud: { label: "Explore the cloud", detail: "Your consultant will review what could move and compare the one-time and monthly costs with you." },
+  onsite: { label: "Keep our server", detail: "Your consultant will review support, replacement timing, and costs with you." },
+  later: { label: "Revisit later", detail: "Your consultant will check back when the timing works for your office." },
+  proceed: { label: "Migration plan requested", detail: "Your consultant will review the worksheet and costs with you, then ask Engineering to verify the details and prepare a plan." },
+} as const;
+export const SIGN_IN_CHOICES = {
+  domain: { label: "Use our office server", detail: "Staff use an office account that your server manages." },
+  entra: { label: "Use Microsoft 365", detail: "Staff use their own work account to sign in to a managed computer." },
+  workgroup: { label: "Use accounts on each PC", detail: "Each computer has its own accounts and passwords." },
+} as const;
 export type ServerRetirementReview = {
   workloads: Partial<Record<WorkloadId, WorkloadAnswer>>;
   identity: keyof typeof IDENTITY_PATHS;
@@ -84,6 +148,14 @@ export function workloadAnswer(review: ServerRetirementReview, id: WorkloadId): 
 }
 export function needsDestination(status: WorkloadAnswer["status"]): boolean {
   return status === "planned" || status === "confirmed";
+}
+export function reviseWorkload(previous: WorkloadAnswer, changes: Partial<WorkloadAnswer>): WorkloadAnswer {
+  const row = { ...previous, ...changes };
+  if (!row.destination.trim() && needsDestination(row.status)) return { ...row, status: "open" };
+  if (changes.destination !== undefined && changes.destination !== previous.destination && row.status === "confirmed") {
+    return { ...row, status: "planned" };
+  }
+  return row;
 }
 export function retirementReview(project: Project): ServerRetirementReview {
   const value = project.serverRetirement;
@@ -132,8 +204,8 @@ export function retirementHandoff(client: string, review: ServerRetirementReview
     `Client preference: ${CLIENT_DIRECTIONS[review.direction]}`, "",
     ...WORKLOADS.map(({ id, label }) => {
       const row = workloadAnswer(review, id);
-      const fallback = row.status === "unused" ? "Not applicable" : "To confirm";
-      return `${label} | Today: ${row.current || fallback} | After the change: ${row.destination || fallback} | ${WORKLOAD_STATUS[row.status]}`;
+      if (row.status === "unused") return `${label} | ${WORKLOAD_STATUS.unused}`;
+      return `${label} | Today: ${row.current || "To confirm"} | After the change: ${row.destination || "To confirm"} | ${WORKLOAD_STATUS[row.status]}`;
     }),
     "", `Staff access: ${IDENTITY_PATHS[review.identity].label}`,
   ];

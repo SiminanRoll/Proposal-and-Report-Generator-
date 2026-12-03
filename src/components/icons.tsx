@@ -18,6 +18,9 @@ export function UploadIcon(props: SVGProps<SVGSVGElement>) {
 export function CheckIcon(props: SVGProps<SVGSVGElement>) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}><path d="m5 12 4 4L19 6"/></svg>;
 }
+export function CloudIcon(props: SVGProps<SVGSVGElement>) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}><path d="M6.5 18.5a4.5 4.5 0 0 1-.4-9 6.5 6.5 0 0 1 12.4-1.1 5.1 5.1 0 0 1-.5 10.1Z" /></svg>;
+}
 export function FileIcon(props: SVGProps<SVGSVGElement>) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v5h5"/></svg>;
 }

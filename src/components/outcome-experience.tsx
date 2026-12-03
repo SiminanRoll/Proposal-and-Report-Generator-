@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { hardwareInventoryNarrative } from "../lib/outcomes/hardware-inventory-narrative";
 import { APP_VERSION } from "@/lib/app-version";
 import { compactCpuModel, compactRam } from "../lib/outcomes/hardware-specs";
@@ -70,7 +70,7 @@ import { includedAgreement } from "@/lib/outcomes/agreement-breakdown";
 import type { ProjectAgreementBreakdown } from "@/lib/projects/types";
 import { BackupRecoveryPresentation } from "./backup-recovery-presentation";
 import { ServerRetirementSlide, ServerRetirementToggle } from "./server-retirement-slide";
-import { RETIREMENT_STEPS, includeServerRetirement, isRetirementStep, type RetirementStep } from "@/lib/server-retirement/review";
+import { RETIREMENT_STEPS, includeServerRetirement, isRetirementStep, workloadTopics, type RetirementStep } from "@/lib/server-retirement/review";
 import { TechnologyBudgetOutlookPresentation, TechnologyBudgetOutlookToggle } from "./technology-budget-outlook";
 import { withManualInventory } from "@/lib/outcomes/manual-inventory";
 import type { ProjectManualInventoryDevice } from "@/lib/projects/types";
@@ -506,6 +506,7 @@ export function ClientPresentation({ project, onUpdate, onClose, onDownloadPdf, 
 }) {
   const sections = useMemo(() => sectionsFor(project, includeTechnologyBudgetOutlook), [project, includeTechnologyBudgetOutlook]);
   const [section, setSection] = useState<PresentationSection>(initialSection && sections.includes(initialSection) ? initialSection : sections[0]);
+  const [topicIndex, setTopicIndex] = useState(0);
   const standalone = project.type === "server-retirement";
   const navSections = standalone ? sections : sections.filter((item) => !isRetirementStep(item) || item === "server-roles");
   const activeNav = !standalone && isRetirementStep(section) ? "server-roles" : section;
@@ -521,11 +522,22 @@ export function ClientPresentation({ project, onUpdate, onClose, onDownloadPdf, 
     };
   }, [presentationDocumentTitle]);
 
-  function navigateTo(next: PresentationSection) {
+  const navigateTo = useCallback((next: PresentationSection, topic = 0) => {
     const nextIndex = Math.max(0, sections.indexOf(next));
     setDirection(nextIndex < sectionIndex ? "backward" : "forward");
+    setTopicIndex(topic);
     setSection(next);
-  }
+  }, [sectionIndex, sections]);
+
+  const advance = useCallback((delta: -1 | 1) => {
+    const topic = topicIndex + delta;
+    if (topic >= 0 && topic < workloadTopics(section).length) {
+      setTopicIndex(topic);
+      return;
+    }
+    const next = sections[sectionIndex + delta];
+    if (next) navigateTo(next, delta < 0 ? Math.max(0, workloadTopics(next).length - 1) : 0);
+  }, [navigateTo, section, sectionIndex, sections, topicIndex]);
 
   useEffect(() => {
     if (!sections.includes(section)) {
@@ -540,20 +552,18 @@ export function ClientPresentation({ project, onUpdate, onClose, onDownloadPdf, 
       if (target?.closest('[data-presentation-interactive="true"]')) return;
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
       if (event.key === "ArrowRight") {
-        setDirection("forward");
-        setSection(sections[Math.min(sections.length - 1, sectionIndex + 1)]);
+        advance(1);
       }
       if (event.key === "ArrowLeft") {
-        setDirection("backward");
-        setSection(sections[Math.max(0, sectionIndex - 1)]);
+        advance(-1);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, sectionIndex, sections]);
+  }, [onClose, advance]);
 
   return <div className="presentation-overlay" role="dialog" aria-modal="true" aria-label="Client presentation"><div className="presentation-shell"><header className="presentation-topbar"><div className="presentation-brand"><img src="/advantage-mark.png" alt="" /><img className="presentation-wordmark" src="/advantage-wordmark-no-a.png" alt="Advantage Technologies" /></div><nav className="presentation-progress-nav" data-section-count={navSections.length} style={{ "--presentation-progress": `${sections.length > 1 ? (sectionIndex / (sections.length - 1)) * 100 : 100}%` } as CSSProperties}>{navSections.map((item) => <button key={item} type="button" className={activeNav === item ? "active" : sections.indexOf(item) < sectionIndex ? "complete" : "upcoming"} aria-current={activeNav === item ? "step" : undefined} onClick={() => navigateTo(item)}>{item === "server-roles" && !standalone ? "Server retirement" : sectionLabel(item)}</button>)}</nav><div className="presentation-topbar-actions"><button className="presentation-pdf" type="button" disabled={pdfBusy} onClick={onDownloadPdf} title="Download the same finished client PDF available from the report generator">{pdfBusy ? "Preparing PDF…" : "Download PDF"}</button><button className="presentation-close" type="button" onClick={onClose}>Close</button></div></header><main className={`presentation-stage presentation-stage-${section}`} aria-live="polite">{saveError && <p className="workspace-save-error" role="alert">{saveError}</p>}<div key={section} className={`presentation-slide-motion motion-${direction}`}>
-    {isRetirementStep(section) && <ServerRetirementSlide stepId={section} project={project} onUpdate={onUpdate} />}
+    {isRetirementStep(section) && <ServerRetirementSlide stepId={section} project={project} onUpdate={onUpdate} topicIndex={topicIndex} onTopic={setTopicIndex} />}
     {section === "far" && <FarEvidencePresentation project={project} />}
     {section === "priorities" && <FarTopPrioritiesPresentation project={project} onUpdate={onUpdate} />}
     {section === "overview" && (project.type === "client-report" && clientReportAvailable(project) ? <ClientReportOverview project={project} /> : project.type !== "client-report" ? <ProposalOverviewPresentation project={project} /> : <StandardOverview project={project} />)}
@@ -572,7 +582,7 @@ export function ClientPresentation({ project, onUpdate, onClose, onDownloadPdf, 
     {section === "authorization" && <ProposalAuthorizationPresentation project={project} onUpdate={onUpdate} />}
     {section === "budget" && <TechnologyBudgetOutlookPresentation project={project} />}
     {section === "recap" && <RecapPresentation project={project} onUpdate={onUpdate} />}
-  </div></main><footer className="presentation-footer"><span>{sectionIndex + 1} / {sections.length} <small className="presentation-version" aria-label={`Application version ${APP_VERSION}`}>· v{APP_VERSION}</small></span><div><button type="button" disabled={sectionIndex === 0} onClick={() => navigateTo(sections[Math.max(0, sectionIndex - 1)])}>Previous</button><button className="next" type="button" disabled={sectionIndex === sections.length - 1} onClick={() => navigateTo(sections[Math.min(sections.length - 1, sectionIndex + 1)])}>Next <ArrowIcon /></button></div></footer></div></div>;
+  </div></main><footer className="presentation-footer"><span>{sectionIndex + 1} / {sections.length} <small className="presentation-version" aria-label={`Application version ${APP_VERSION}`}>· v{APP_VERSION}</small></span><div><button type="button" disabled={sectionIndex === 0} onClick={() => advance(-1)}>Previous</button><button className="next" type="button" disabled={sectionIndex === sections.length - 1} onClick={() => advance(1)}>Next <ArrowIcon /></button></div></footer></div></div>;
 }
 
 function CompactHardwareInventory({ project }: { project: Project }) {

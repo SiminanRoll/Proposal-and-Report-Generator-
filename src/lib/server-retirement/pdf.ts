@@ -1,8 +1,8 @@
 import type { Project } from "../projects/types";
 import {
-  ACKNOWLEDGEMENTS, CLIENT_DIRECTIONS, COMPLIANCE_NOTE, IDENTITY_CONTROLS, IDENTITY_PATHS, OPENING,
-  SERVER_COMPARISON, SERVER_ROLES, WORKLOADS, WORKLOAD_STATUS,
-  includeServerRetirement, retirementReview, retirementSummary, workloadAnswer,
+  ACKNOWLEDGEMENTS, CLIENT_NEXT_STEPS, COMPLIANCE_NOTE, IDENTITY_CONTROLS, IDENTITY_PATHS, OPENING,
+  SERVER_COMPARISON, SERVER_ROLES, SIGN_IN_CHOICES, WORKLOADS, WORKLOAD_STATUS,
+  includeServerRetirement, retirementReview, workloadAnswer,
 } from "./review";
 
 function esc(text: string): string {
@@ -33,7 +33,8 @@ export const SERVER_RETIREMENT_PDF_CSS = `
 .sr-pdf .sr-entry b {color:#32645f; font-size:11px}
 .sr-pdf .sr-entry span {font-size:14px; line-height:1.35; white-space:pre-wrap}
 .sr-pdf .sr-followup {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 16px; margin:12px 0}
-.sr-pdf .sr-pending {margin:6px 0 10px; padding-left:18px; font-size:13px}
+.sr-pdf .sr-decision {margin:16px 0; padding:16px 20px; background:#edf6f4; border-left:4px solid #32867a}
+.sr-pdf .sr-decision h3 {margin:0 0 5px}.sr-pdf .sr-decision p {margin:0}
 .sr-pdf .pdf-page-footer {display:flex; align-items:center; justify-content:space-between; gap:12px; border-top:1px solid #cbdadc; padding-top:8px; margin-top:16px; font-size:10px; color:#405c6d}
 .sr-pdf .pdf-brand-identity {display:inline-flex; align-items:center; gap:4px}
 .sr-pdf .pdf-brand-mark {width:24px; height:24px}
@@ -44,7 +45,7 @@ export const SERVER_RETIREMENT_PDF_CSS = `
 export function serverRetirementPdfPages(project: Project, footer: (label: string) => string): string {
   if (!includeServerRetirement(project)) return "";
   const review = retirementReview(project);
-  const summary = retirementSummary(review);
+  const selected = CLIENT_NEXT_STEPS[review.direction];
   const page = (heading: string, body: string) => `<section class="pdf-page sr-pdf" data-pdf-page="true"><header class="sr-head"><small>Server retirement</small><h2>${esc(heading)}</h2></header>${body}${footer("Server retirement")}</section>`;
   const comparison = page("Should we keep the onsite server?", `<p>${esc(OPENING)}</p><h3>What the server handles today</h3><p>${SERVER_ROLES.map((role) => esc(role.title)).join(" · ")}</p>
     <table><thead><tr><th>Consideration</th><th>Onsite server</th><th>Cloud services</th></tr></thead><tbody>${SERVER_COMPARISON.map((row) =>
@@ -53,27 +54,21 @@ export function serverRetirementPdfPages(project: Project, footer: (label: strin
     page(step === "server-applications" ? "Application worksheet" : "Office resources worksheet",
       WORKLOADS.filter((item) => item.step === step).map((item) => {
         const row = workloadAnswer(review, item.id);
-        const absent = row.status === "unused" ? "Not applicable" : "To confirm";
-        return `<article class="sr-item"><h3>${esc(item.label)}</h3><p>${esc(item.prompt)}</p><div class="sr-answers">${entry("Today", row.current || absent)}${entry("After the change", row.destination || absent)}${entry("Review status", WORKLOAD_STATUS[row.status])}</div></article>`;
+        const answers = row.status === "unused" ? entry("Your answer", "We don’t use this") :
+          entry("Today", row.current) + entry("After the change", row.destination) + entry("Review status", WORKLOAD_STATUS[row.status]);
+        return `<article class="sr-item"><h3>${esc(item.label)}</h3><p>${esc(item.question)} ${esc(item.hint)}</p><div class="sr-answers">${answers}</div></article>`;
       }).join(""))
   ).join("");
   const identity = page("How staff will sign in", (["domain", "entra", "workgroup"] as const).map((key) =>
-    `<article class="sr-item"><h3>${esc(IDENTITY_PATHS[key].label)}</h3><p>${esc(IDENTITY_PATHS[key].detail)}</p></article>`).join("")
+    `<article class="sr-item"><h3>${esc(SIGN_IN_CHOICES[key].label)}</h3><p>${esc(SIGN_IN_CHOICES[key].detail)} (${esc(IDENTITY_PATHS[key].label)})</p></article>`).join("")
     + entry("Selected identity path", IDENTITY_PATHS[review.identity].label)
     + `<p>${esc(IDENTITY_PATHS[review.identity].next)}</p>`
     + (review.identity === "entra" ? entry("Licensing estimate and billing period", review.licensing) : "")
     + (review.identity === "workgroup" ? entry("Acknowledgement form", ACKNOWLEDGEMENTS[review.acknowledgement]) : "")
     + `<p>${esc(IDENTITY_CONTROLS)}</p><p>${esc(COMPLIANCE_NOTE)}</p>`);
-  const decision = page("Client preference and follow-up", `<h3>${esc(summary.headline)}</h3><p>${esc(summary.followUp)}</p>
-    ${review.direction === "proceed" && !summary.ready ? `<ul class="sr-pending">${summary.pending.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}
-    <p>${summary.accounted} of ${WORKLOADS.length} areas reviewed.</p>
-    <div class="sr-followup">${entry("Client preference", CLIENT_DIRECTIONS[review.direction])}
-    ${entry("Staff access", IDENTITY_PATHS[review.identity].label)}
-    ${summary.open.length ? entry("Still to confirm", summary.open.map((item) => item.label).join(", ")) : ""}
-    ${summary.planned.length ? entry("Proposed for verification", summary.planned.map((item) => item.label).join(", ")) : ""}
-    ${summary.local.length ? entry("Still needs a server", summary.local.map((item) => item.label).join(", ")) : ""}
-    ${entry("One-time and recurring costs discussed", review.costNotes)}${entry("Client understands the costs", review.costsReviewed ? "Yes" : "To confirm")}
-    ${entry("Questions for Engineering", review.engineeringNotes || "None recorded")}${entry("Agreed next step", review.nextStep)}
-    ${entry("Follow-up owner", review.owner || "Technology Consultant")}${entry("Timing", review.timing)}</div>`);
+  const decision = page("Your next step", `<div class="sr-decision"><h3>${esc(selected.label)}</h3><p>${esc(selected.detail)}</p></div>
+    <div class="sr-followup">${review.nextStep ? entry("Agreed next step", review.nextStep) : ""}
+    ${review.costNotes ? entry("Costs discussed", review.costNotes) : ""}
+    ${review.owner ? entry("Follow-up contact", review.owner) : ""}${review.timing ? entry("When we’ll follow up", review.timing) : ""}</div>`);
   return comparison + worksheets + identity + decision;
 }
