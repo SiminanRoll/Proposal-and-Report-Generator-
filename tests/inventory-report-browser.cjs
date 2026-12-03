@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const { chromium } = require("playwright");
 
 const origin = "http://127.0.0.1:4173";
@@ -17,6 +18,9 @@ async function verify() {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
+  const { transpileTestModule } = await import("./test-transpile-helper.mjs");
+  const { decodeProjectStorage } = await transpileTestModule("../src/lib/projects/storage-codec.ts", pathToFileURL(__filename).href);
+  const readProjects = async () => JSON.parse(decodeProjectStorage(await page.evaluate(key => localStorage.getItem(key), storageKey)));
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("dialog", async dialog => { errors.push(dialog.message()); await dialog.dismiss(); });
@@ -64,30 +68,48 @@ async function verify() {
     assert.ok(fits, "the device table scrolls within a narrow viewport");
     await page.screenshot({ path: path.join(output, "inventory-review-mobile.png") });
     await page.setViewportSize({ width: 1440, height: 1000 });
+    // Capture the same HTML the download renders. The PDF editor is reserved for full THRs.
+    await page.evaluate(() => {
+      const capture = () => {
+        for (const frame of document.querySelectorAll('iframe[aria-hidden="true"]')) {
+          if (frame.contentDocument?.querySelector(".pdf-full-inventory-page")) {
+            window.inventoryPdfProof = frame.contentDocument.documentElement.outerHTML;
+            observer.disconnect();
+            document.removeEventListener("load", capture, true);
+          }
+        }
+      };
+      const observer = new MutationObserver(capture);
+      observer.observe(document.body, { childList: true });
+      document.addEventListener("load", capture, true);
+    });
     const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PDF", exact: true }).click()]);
     await file.saveAs(path.join(output, "standalone-inventory.pdf"));
     const bytes = await fs.readFile(path.join(output, "standalone-inventory.pdf"));
     assert.equal(bytes.toString("ascii", 0, 5), "%PDF-");
     assert.equal((bytes.toString("latin1").match(/\/Type \/Page\b/g) || []).length, 1);
-    await page.goto(origin + "/project/pdf-editor/?id=" + id);
-    const preview = page.frameLocator("iframe.pdf-editor-frame");
-    await preview.getByRole("heading", { name: "Inventory Report", exact: true }).waitFor({ state: "attached" });
+    const exported = await page.evaluate(() => window.inventoryPdfProof);
+    assert.ok(exported, "captured the printed inventory document");
+    const preview = await page.context().newPage();
+    await preview.setContent(exported);
+    assert.equal(await preview.getByRole("heading", { name: "Inventory Report", exact: true }).count(), 1);
     assert.equal(await preview.locator("section[data-pdf-page]").count(), 1);
     assert.equal(await preview.locator("[data-inventory-device]").count(), 3);
     assert.equal(await preview.locator('tr[data-review="retire"]').count(), 1);
     assert.equal(await preview.locator('tr[data-review="remove"]').count(), 1);
     await preview.locator(".pdf-full-inventory-page").screenshot({ path: path.join(output, "inventory-pdf.png") });
+    await preview.close();
     await page.goto(url);
     await mark("DEMO-IMAGING").selectOption("keep");
     assert.equal(await page.locator('tr[data-review="retire"]').count(), 0);
     // This isolated browser has synthetic records only. Seed a saved THR to exercise the second source path.
-    await page.evaluate(([key, inventoryId]) => {
-      const records = JSON.parse(localStorage.getItem(key));
-      const source = records.find(item => item.id === inventoryId);
-      const thr = { ...source, id: "inventory-source-thr", type: "client-report", name: "Saved inventory fixture", client: { ...source.client, name: "Saved review example" } };
-      thr.intelligence.facts.push({ id: "private", key: "huntress.privateFixture", value: "unrelated synthetic data", label: "Synthetic", category: "security", sourceFileId: "ignore", confidence: "high", evidence: "Example" });
-      localStorage.setItem(key, JSON.stringify([...records, thr]));
-    }, [storageKey, id]);
+    const records = await readProjects();
+    const source = records.find(item => item.id === id);
+    const thr = structuredClone(source);
+    Object.assign(thr, { id: "inventory-source-thr", type: "client-report", name: "Saved inventory fixture" });
+    thr.client.name = "Saved review example";
+    thr.intelligence.facts.push({ id: "private", key: "huntress.privateFixture", value: "unrelated synthetic data", label: "Synthetic", category: "security", sourceFileId: "ignore", confidence: "high", evidence: "Example" });
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [storageKey, JSON.stringify([...records, thr])]);
     await page.goto(origin + "/create/?type=inventory-report");
     await page.getByLabel("Inventory source").selectOption("review:inventory-source-thr");
     await page.getByRole("button", { name: "Open inventory" }).click();
@@ -96,7 +118,7 @@ async function verify() {
     assert.equal(await mark("DEMO-SPARE").inputValue(), "remove");
     const copiedId = new URL(page.url()).searchParams.get("id");
     await mark("DEMO-SPARE").selectOption("keep");
-    const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), storageKey);
+    const saved = await readProjects();
     assert.deepEqual(saved.find(item => item.id === copiedId).inventoryReviewMarks, {});
     assert.ok(Object.values(saved.find(item => item.id === "inventory-source-thr").inventoryReviewMarks).includes("remove"));
     assert.ok(!JSON.stringify(saved.find(item => item.id === copiedId)).includes("unrelated synthetic data"));
