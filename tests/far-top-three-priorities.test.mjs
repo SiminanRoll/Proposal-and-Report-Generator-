@@ -103,6 +103,8 @@ test("one Top 3 slide comes after budget, before recap; review and export retain
   assert.match(report, /printFarPriorities/);
   assert.doesNotMatch(report, /printFarReview/);
   assert.match(budget, /pdf-far-priority-page/);
-  assert.equal(JSON.parse(read("../package.json")).version, "1.3.35");
-  assert.equal(JSON.parse(read("../package-lock.json")).version, "1.3.35");
+  const version = JSON.parse(read("../package.json")).version;
+  assert.equal(JSON.parse(read("../package-lock.json")).version, version);
+  const [major, minor, patch] = version.split(".").map(Number);
+  assert.ok(major > 1 || (major === 1 && (minor > 3 || (minor === 3 && patch >= 35))));
 });

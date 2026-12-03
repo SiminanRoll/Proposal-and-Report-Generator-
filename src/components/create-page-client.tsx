@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CreateProjectScreen } from "./create-project-screen";
+import { StartServerRetirement } from "./server-retirement-workspace";
 import { buildCompassGeneratorPrefill } from "@/lib/compass/generator-bridge";
 import { loadCompassDataset } from "@/lib/compass/store";
 import { isProjectType, type ProjectType, type SourceFileRecord } from "@/lib/projects/types";
@@ -94,11 +95,13 @@ export function CreatePageClient() {
       <div className="empty-state large">
         <span className="eyebrow">Choose an outcome</span>
         <h1>This creation path is not available.</h1>
-        <p>Return to the dashboard and choose one of the three workspace types.</p>
+        <p>Choose from the available workspace types in the report generator.</p>
         <Link className="button primary" href="/generator/">Back to workspaces</Link>
       </div>
     );
   }
+
+  if (projectType === "server-retirement") return <StartServerRetirement initialClientName={initialValues.clientName} />;
 
   return <CreateProjectScreen
     projectType={projectType}

@@ -6,7 +6,7 @@
 .generator-create-section,.generator-recent-section{border:1px solid #d8e3ee;border-radius:22px;background:rgba(255,255,255,.9);box-shadow:0 12px 34px rgba(29,55,88,.055)}
 .generator-create-section{padding:20px 22px}
 .generator-compact-heading{margin-bottom:13px}.generator-compact-heading h2,.generator-recent-heading h2{margin:3px 0 0;font-size:21px;letter-spacing:-.025em;color:#142d49}
-.generator-create-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.generator-create-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:12px}
 .generator-create-card{min-height:76px;display:grid;grid-template-columns:42px minmax(0,1fr) 34px;align-items:center;gap:13px;padding:12px 14px;border:1px solid #dce5ef;border-radius:15px;background:#fff;transition:.18s ease;box-shadow:0 6px 16px rgba(29,55,88,.035)}
 .generator-create-card:hover{transform:translateY(-2px);border-color:#bfd0e2;box-shadow:0 12px 26px rgba(29,55,88,.08)}
 .generator-create-card .creation-icon{width:42px;height:42px;border-radius:12px}.generator-create-card .creation-icon svg{width:21px;height:21px}

@@ -38,7 +38,8 @@
       "enum": [
         "client-report",
         "prospect-proposal",
-        "legacy-modernization"
+        "legacy-modernization",
+        "server-retirement"
       ]
     },
     "name": {
@@ -55,6 +56,33 @@
         "intelligence-ready",
         "published"
       ]
+    },
+    "includeServerRetirement": { "type": "boolean" },
+    "serverRetirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workloads": {
+          "type": "object",
+          "propertyNames": { "enum": ["practice-management", "imaging-2d", "imaging-3d", "accounting", "documents", "printers", "integrations", "recovery"] },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "current": { "type": "string" },
+              "destination": { "type": "string" },
+              "status": { "enum": ["open", "confirmed", "local", "unused"] }
+            }
+          }
+        },
+        "identity": { "enum": ["undecided", "domain", "entra", "workgroup"] },
+        "acknowledgement": { "enum": ["needed", "requested", "signed"] },
+        "licensing": { "type": "string" },
+        "direction": { "enum": ["undecided", "onsite", "cloud", "later"] },
+        "nextStep": { "type": "string" },
+        "owner": { "type": "string" },
+        "timing": { "type": "string" }
+      }
     },
     "createdAt": {
       "type": "string",

@@ -1,5 +1,7 @@
 # Unreleased
 
+- Add an optional server retirement discussion to client Technology Health Reviews and a standalone Server Retirement presentation in the report generator. Both use the same saved dependency worksheet, identity choice, client preference, and PDF follow-up summary.
+
 - Make the cyber insurance questionnaire reference page an explicit, saved, default-off option in the THR security workspace. The complete supplemental page is included only when selected, independently of security findings and the safeguards review. Legacy reports default to omission on regeneration; previously downloaded PDFs remain unchanged.
 
 # v1.3.34

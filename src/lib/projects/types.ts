@@ -1,10 +1,12 @@
 import type { ReviewNextStepMode, ReviewOutcome } from "@/lib/review-outcomes/types";
+import type { ServerRetirementReview } from "../server-retirement/review";
 import type { A360ProspectDiscovery, ProspectEstimate } from "@/lib/prospects/a360";
 
 export const PROJECT_TYPES = [
   "client-report",
   "prospect-proposal",
   "legacy-modernization",
+  "server-retirement",
 ] as const;
 
 export type ProjectType = (typeof PROJECT_TYPES)[number];
@@ -463,6 +465,8 @@ export interface Project {
   hipaa: HipaaAssessment;
   /** Optional reference sheet, independent of the security assessment. */
   includeCyberInsuranceReference?: boolean;
+  includeServerRetirement?: boolean;
+  serverRetirement?: ServerRetirementReview;
   remoteAccessAudit?: RemoteAccessAudit;
   farReview?: FarReview;
   handoff: {

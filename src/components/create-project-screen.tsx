@@ -1,5 +1,7 @@
 "use client";
 
+import { ServerRetirementToggle } from "./server-retirement-slide";
+
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { ReviewOutcome } from "@/lib/review-outcomes/types";
@@ -65,6 +67,7 @@ export function CreateProjectScreen({
   const [contactPhone, setContactPhone] = useState(initialContactPhone);
   const [painPoints, setPainPoints] = useState(initialContext);
   const [newOwnership, setNewOwnership] = useState(false);
+  const [includeServerRetirement, setIncludeServerRetirement] = useState(false);
   const [agreementAuthorizationUrl, setAgreementAuthorizationUrl] = useState("");
   const [sourceFiles, setSourceFiles] = useState<Record<string, File[]>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -122,6 +125,7 @@ export function CreateProjectScreen({
             updatedAt: new Date().toISOString(),
           }
         : project;
+      if (streamlinedClientReport && !newOwnership && includeServerRetirement) configuredProject.includeServerRetirement = true;
       saveProject(configuredProject);
       window.location.assign(`/project/?id=${encodeURIComponent(configuredProject.id)}`);
     } catch (creationError) {
@@ -176,6 +180,7 @@ export function CreateProjectScreen({
               <label><span>Contact phone</span><input type="tel" value={contactPhone} onChange={(event: ChangeEvent<HTMLInputElement>) => setContactPhone(event.target.value)} placeholder="Phone" /></label>
             </div>
             {streamlinedClientReport && <div className="generator-command-group planning-mode-group" style={{ marginTop: 18 }}><span>Report format</span><div><div className="planning-mode-toggle" role="group" aria-label="Report format"><button type="button" className={!newOwnership ? "active" : ""} aria-pressed={!newOwnership} onClick={() => setNewOwnership(false)}>Standard review</button><button type="button" className={newOwnership ? "active" : ""} aria-pressed={newOwnership} onClick={() => setNewOwnership(true)}>New Ownership</button></div>{newOwnership && <label className="wide-field" style={{ marginTop: 12 }}><span>Agreement authorization link *</span><input type="url" value={agreementAuthorizationUrl} onChange={(event: ChangeEvent<HTMLInputElement>) => setAgreementAuthorizationUrl(event.target.value)} placeholder="https://…" className={submitted && !authorizationReady ? "invalid" : ""} /><small>Used in the presentation, combined PDF, and new-owner email so the incoming owner can review and authorize the agreement.</small>{submitted && !authorizationReady && <small className="field-error">Enter the complete agreement authorization link.</small>}</label>}</div></div>}
+            {streamlinedClientReport && !newOwnership && <ServerRetirementToggle checked={includeServerRetirement} onChange={setIncludeServerRetirement} />}
           </section>
 
           <section className="form-card">
