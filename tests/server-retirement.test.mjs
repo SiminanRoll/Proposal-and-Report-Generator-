@@ -41,7 +41,7 @@ test("unknown answers, a cloud preference, or a saved incomplete destination can
   assert.match(result.headline, /Technology Consultant/);
   review.workloads.printers = { status: "local", current: "Server print queue", destination: "" };
   assert.deepEqual(model.retirementSummary(review).local.map((item) => item.id), ["printers"]);
-  assert.match(pdf.serverRetirementPdfPages({ ...project, type: "server-retirement", serverRetirement: review }, footer), /Still needs a server<\/b><span>Printers/);
+  assert.match(pdf.serverRetirementPdfPages({ ...project, type: "server-retirement", serverRetirement: review }, footer), /Server still required/);
 });
 
 test("identity, decline acknowledgement, and client preference remain distinct after review", () => {
@@ -87,7 +87,9 @@ test("only an informed request for planning with a plan for every area is ready 
   const notes = model.retirementHandoff("Example Office", review);
   for (const expected of ["Example Office", ready.headline, "Proposed, needs verification", "Keep the print server", "Two named users", review.costNotes, review.engineeringNotes, "Follow-up owner: Technology Consultant"]) assert.ok(notes.includes(expected));
   const html = pdf.serverRetirementPdfPages({ ...project, type: "server-retirement", serverRetirement: review }, footer);
-  for (const expected of [ready.headline, ready.followUp, review.costNotes, review.engineeringNotes, "Still needs a server", "Proposed for verification"]) assert.ok(html.includes(expected));
+  for (const expected of [model.CLIENT_NEXT_STEPS.proceed.label, model.CLIENT_NEXT_STEPS.proceed.detail, review.costNotes, "Server still required", "Proposed, needs verification"]) assert.ok(html.includes(expected));
+  assert.ok(!html.includes(review.engineeringNotes));
+  assert.doesNotMatch(html, /areas reviewed|Before handoff|Ready for Engineering review/);
 });
 
 test("worksheet and PDF preserve client-entered answers across opt-out and a JSON round trip", () => {
@@ -98,8 +100,21 @@ test("worksheet and PDF preserve client-entered answers across opt-out and a JSO
   assert.equal(pdf.serverRetirementPdfPages(off, footer), "");
   assert.deepEqual(model.retirementReview(off), review);
   const html = pdf.serverRetirementPdfPages({ ...off, includeServerRetirement: true }, footer);
-  for (const value of ["Local &lt;scanner&gt;", "Vendor A &amp; B", "Explore moving to the cloud", "Office manager", "Next Tuesday", "$25/user/month, quoted", "Destination confirmed", "A &amp; B", "Verify &lt;archive&gt;"]) assert.ok(html.includes(value));
-  assert.doesNotMatch(html, /<scanner>|<archive>/);
+  for (const value of ["Local &lt;scanner&gt;", "Vendor A &amp; B", "Explore the cloud", "Office manager", "Next Tuesday", "$25/user/month, quoted", "Destination confirmed", "A &amp; B"]) assert.ok(html.includes(value));
+  assert.doesNotMatch(html, /<scanner>|archive|Questions for Engineering/i);
+  assert.ok(model.retirementHandoff("Example", review).includes("Verify <archive>"));
+});
+
+test("a new possible home needs verification even when the previous destination was confirmed", () => {
+  const saved = { current: "Office host", destination: "Approved viewer", status: "confirmed" };
+  assert.deepEqual(model.reviseWorkload(saved, { destination: "Cloud viewer" }), { current: "Office host", destination: "Cloud viewer", status: "planned" });
+  assert.equal(model.reviseWorkload(saved, { destination: saved.destination }).status, "confirmed");
+  assert.equal(model.reviseWorkload(saved, { destination: "  " }).status, "open");
+  const unused = model.reviseWorkload(saved, { status: "unused" });
+  assert.equal(unused.destination, saved.destination);
+  const html = pdf.serverRetirementPdfPages({ ...project, type: "server-retirement", serverRetirement: { workloads: { "imaging-2d": unused } } }, footer);
+  assert.ok(html.includes("We don’t use this"));
+  assert.ok(!html.includes(saved.destination));
 });
 
 test("portable backup schema recognizes the standalone type and all worksheet choices", () => {

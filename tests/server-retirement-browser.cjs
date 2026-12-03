@@ -18,7 +18,7 @@ async function pageHeading(page, text) {
   await page.getByRole("heading", { name: text, exact: true }).waitFor();
 }
 
-async function checkWorksheetLayout(page, filename, expectedColumns = 1) {
+async function checkGuidedLayout(page, filename, mobile = false) {
   const stage = page.locator(".presentation-stage");
   await stage.evaluate((node) => { node.scrollTop = 0; });
   const shot = await page.screenshot({ path: path.join(output, filename), animations: "disabled" });
@@ -35,47 +35,31 @@ async function checkWorksheetLayout(page, filename, expectedColumns = 1) {
       const s = v / 255;
       return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
     }).reduce((total, value, i) => total + value * [.2126, .7152, .0722][i], 0);
-    const contrast = (element, sampleX) => {
-      const rect = element.getBoundingClientRect();
-      const y = Math.floor(rect.top + rect.height / 2);
-      const background = luminance(Array.from(ctx.getImageData(Math.floor(sampleX), y, 1, 1).data));
-      const foreground = luminance(getComputedStyle(element).color.match(/[\d.]+/g).map(Number));
-      return (Math.max(background, foreground) + .05) / (Math.min(background, foreground) + .05);
-    };
-    const heading = node.querySelector("header");
-    const headerX = heading.getBoundingClientRect().left - 4;
-    const cards = [...node.querySelectorAll('[role="group"]')];
-    const boxes = cards.map((card) => card.getBoundingClientRect());
-    const first = boxes[0];
-    const columns = Math.abs(first.top - boxes[1].top) < 2 ? 2 : 1;
-    const stageBox = node.getBoundingClientRect();
+    function contrast(el, x) {
+      const r = el.getBoundingClientRect();
+      const bg = luminance(Array.from(ctx.getImageData(Math.floor(x), Math.floor(r.top + r.height / 2), 1, 1).data));
+      const fg = luminance(getComputedStyle(el).color.match(/[\d.]+/g).map(Number));
+      return (Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05);
+    }
+    const header = node.querySelector("header");
+    const panel = node.querySelector("#retirement-question");
+    const panelBox = panel.getBoundingClientRect();
+    const rail = node.querySelector('nav[aria-label="Discussion topics"]').getBoundingClientRect();
+    const question = panel.querySelector("h3");
+    const topics = node.querySelectorAll('nav[aria-label="Discussion topics"] button');
     return {
-      contrast: [...heading.querySelectorAll(":scope > span, h2, p")].map((el) => contrast(el, headerX))
-        .concat(contrast(cards[0].querySelector("h3"), first.x + 7)),
-      cards: cards.map((card) => {
-        const box = card.getBoundingClientRect();
-        const title = card.querySelector("h3").getBoundingClientRect();
-        const prompt = card.querySelector("p").getBoundingClientRect();
-        const fields = card.querySelector("label").getBoundingClientRect();
-        return [title.top - box.top, title.left - box.left, prompt.top - title.bottom, fields.top - prompt.bottom];
-      }),
-      columns,
-      rowGap: boxes[columns].top - first.bottom,
-      columnGap: columns === 2 ? boxes[1].left - first.right : null,
-      entireWorksheetVisible: boxes.every((box) => box.top >= stageBox.top && box.bottom <= stageBox.bottom + 1),
-      fits: node.scrollWidth <= node.clientWidth + 2 && document.documentElement.scrollWidth <= innerWidth + 2,
+      contrast: [...header.querySelectorAll(":scope > span, h2, p")].map((el) => contrast(el, header.getBoundingClientRect().left - 3))
+        .concat([contrast(question, panelBox.left + 5), contrast(panel.querySelector("p"), panelBox.left + 5)]),
+      topics: topics.length, fits: node.scrollWidth <= node.clientWidth + 2 && document.documentElement.scrollWidth <= innerWidth + 2,
+      stacked: rail.bottom <= panelBox.top + 1, visible: panelBox.bottom <= node.getBoundingClientRect().bottom + 1,
     };
   }, shot.toString("base64"));
-  assert.equal(metrics.cards.length, 4);
-  assert.ok(metrics.contrast.every((ratio) => ratio >= 4.5), `worksheet contrast: ${metrics.contrast}`);
-  assert.ok(metrics.cards.every(([top, left, promptGap, fieldGap]) => top >= 12 && left >= 12 && promptGap >= 3 && fieldGap >= 8), `worksheet spacing: ${metrics.cards}`);
-  assert.equal(metrics.columns, expectedColumns);
-  assert.ok(metrics.rowGap >= 12);
-  if (expectedColumns === 2) {
-    assert.ok(metrics.columnGap >= 12);
-    assert.ok(metrics.entireWorksheetVisible, "all four cards fit above the presentation footer");
-  }
-  assert.ok(metrics.fits, "worksheet fits viewport width");
+  assert.ok(metrics.contrast.every((value) => value >= 4.5), `text contrast: ${metrics.contrast}`);
+  assert.equal(metrics.topics, 4);
+  assert.equal(metrics.stacked, mobile);
+  assert.ok(metrics.fits, "no horizontal overflow");
+  if (!mobile) assert.ok(metrics.visible, "question and answers fit above the footer");
+  assert.equal(await stage.getByRole("textbox").count(), 0, "details are closed during the conversation");
 }
 
 async function verify() {
@@ -94,29 +78,77 @@ async function verify() {
     await pageHeading(page, "What still runs on your server?");
     const standaloneUrl = page.url();
     const nav = page.locator(".presentation-progress-nav");
+    const next = page.getByRole("button", { name: "Next", exact: true });
+    const previous = page.getByRole("button", { name: "Previous", exact: true });
+    const topics = page.getByRole("navigation", { name: "Discussion topics" });
+    const quick = (name) => page.getByRole("group", { name: "Possible answers" }).getByRole("button", { name, exact: true });
+    const disclosure = (name) => page.locator("summary").filter({ hasText: name });
     await nav.getByRole("button", { name: "Compare options" }).click();
-    await page.screenshot({ path: path.join(output, "server-options.png") });
+    await page.getByRole("button", { name: "Cost over time" }).click();
+    await page.getByText(/Compare the cost of moving with monthly fees/).waitFor();
+    await page.screenshot({ path: path.join(output, "server-options.png"), animations: "disabled" });
     await page.keyboard.press("ArrowRight");
     await pageHeading(page, "Where will your applications run?");
-    const imaging = page.getByRole("group", { name: "3D imaging", exact: true });
-    await checkWorksheetLayout(page, "desktop-worksheet.png");
+    await pageHeading(page, "Where would you like to manage schedules and charts?");
+    await checkGuidedLayout(page, "desktop-worksheet.png");
     await page.setViewportSize({ width: 1280, height: 720 });
-    await checkWorksheetLayout(page, "laptop-worksheet.png", 2);
-    const practice = page.getByRole("group", { name: "Practice management", exact: true });
-    await practice.getByLabel("After the change").fill("Cloud service plus a read-only archive");
-    await practice.getByLabel("After the change").press("Tab");
-    await practice.getByLabel("Review status").selectOption("planned");
-    await imaging.getByLabel("Today").fill("Local scanner workstation");
-    await imaging.getByLabel("After the change").fill("Vendor-supported imaging host");
-    await imaging.getByLabel("After the change").press("Tab");
-    await imaging.getByLabel("Review status").selectOption("confirmed");
-    await nav.getByRole("button", { name: "Staff access" }).click();
-    await page.getByRole("radio", { name: /Workgroup/ }).check();
+    await checkGuidedLayout(page, "laptop-worksheet.png");
+    await quick("Cloud practice software").click();
+    await disclosure("Worksheet details").click();
+    assert.equal(await page.getByLabel("Review status").inputValue(), "planned");
+    await page.getByLabel("After the change").fill("Cloud service plus a read-only archive");
+    await page.getByLabel("After the change").press("Tab");
+    await next.click();
+    await pageHeading(page, "Where should staff open everyday X-rays?");
+    assert.equal(await page.getByRole("textbox").count(), 0);
+    await quick("We don’t use this").click();
+    await page.keyboard.press("ArrowRight");
+    await pageHeading(page, "Where should staff view 3D scans?");
+    await disclosure("Worksheet details").click();
+    await page.getByLabel("Today", { exact: true }).fill("Local scanner workstation");
+    await page.getByLabel("After the change").fill("Vendor-supported imaging host");
+    await page.getByLabel("After the change").press("Tab");
+    await page.getByLabel("Review status").selectOption("confirmed");
+    await next.click();
+    await quick("We don’t use this").click();
+    await next.click();
+    await pageHeading(page, "Where should your team find shared files?");
+    await previous.click();
+    await pageHeading(page, "Where would you like to keep the books?");
+    await next.click();
+    await checkGuidedLayout(page, "laptop-resources.png");
+    for (const label of ["Shared documents", "Printers", "Other applications and devices", "Backup and recovery"]) {
+      assert.equal(await topics.getByRole("button", { name: label, exact: true }).getAttribute("aria-current"), "step");
+      await quick("We don’t use this").click();
+      await next.click();
+    }
+    await pageHeading(page, "How would you like staff to sign in?");
+    assert.equal(await page.getByRole("radio").count(), 3);
+    assert.equal(await page.getByRole("textbox").count(), 0);
+    await page.getByRole("radio", { name: "Use accounts on each PC" }).check();
+    await page.getByText(/For Advantage 360, we’ll review the form/).waitFor();
+    await page.screenshot({ path: path.join(output, "staff-sign-in.png"), animations: "disabled" });
+    await disclosure("Sign-in details").click();
     await page.getByLabel("Acknowledgement form").selectOption("requested");
-    await nav.getByRole("button", { name: "Next step" }).click();
-    await page.getByLabel("Client preference").selectOption("cloud");
-    await pageHeading(page, "Continue with your Technology Consultant");
-    await page.getByLabel("Client preference").selectOption("proceed");
+    await next.click();
+    await pageHeading(page, "What would you like to do next?");
+    assert.equal(await page.getByRole("radio").count(), 3);
+    assert.equal(await page.getByRole("textbox").count(), 0);
+    assert.equal(await page.getByRole("checkbox").count(), 0);
+    assert.equal(await page.getByRole("combobox").count(), 0);
+    await page.screenshot({ path: path.join(output, "client-next-step.png"), animations: "disabled" });
+    await page.getByRole("radio", { name: "Keep our server" }).check();
+    await page.getByText(/review support, replacement timing/).waitFor();
+    await page.getByRole("radio", { name: "Revisit later" }).check();
+    await page.getByText(/check back when the timing works/).waitFor();
+    await page.getByRole("radio", { name: "Explore the cloud" }).check();
+    assert.equal(await page.getByRole("heading", { name: "Migration plan requested" }).count(), 0);
+    await page.getByRole("button", { name: "Request a migration plan" }).click();
+    await pageHeading(page, "Migration plan requested");
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await page.getByRole("button", { name: "Request a migration plan" }).click();
+    assert.equal(await page.getByRole("heading", { name: "Complete the discussion before Engineering review" }).count(), 0);
+    await disclosure("Consultant notes").click();
     await pageHeading(page, "Complete the discussion before Engineering review");
     await page.getByLabel("One-time and recurring costs discussed").fill("$500 setup and $60 per month");
     await page.getByLabel("Client understands the costs discussed").check();
@@ -125,30 +157,18 @@ async function verify() {
     await page.getByLabel("Follow-up owner").fill("Office manager");
     await page.getByLabel("Timing", { exact: true }).fill("Next Tuesday");
     await page.getByLabel("Timing", { exact: true }).press("Tab");
-    await nav.getByRole("button", { name: "Applications", exact: true }).click();
-    for (const name of ["2D imaging", "Accounting"]) {
-      await page.getByRole("group", { name, exact: true }).getByLabel("Review status").selectOption("unused");
-    }
-    await nav.getByRole("button", { name: "Office resources", exact: true }).click();
-    await checkWorksheetLayout(page, "laptop-resources.png", 2);
-    for (const select of await page.getByLabel("Review status").all()) await select.selectOption("unused");
-    await nav.getByRole("button", { name: "Next step" }).click();
     await pageHeading(page, "Ready for Engineering review");
     await page.getByLabel("One-time and recurring costs discussed").fill("$600 setup and $60 per month");
     await page.getByLabel("One-time and recurring costs discussed").press("Tab");
     assert.equal(await page.getByLabel("Client understands the costs discussed").isChecked(), false);
     await pageHeading(page, "Complete the discussion before Engineering review");
     await page.getByLabel("Client understands the costs discussed").check();
-    await pageHeading(page, "Ready for Engineering review");
-    await page.getByText("Engineering handoff notes", { exact: true }).click();
-    const handoff = await page.getByLabel("Notes from this discussion").inputValue();
+    const handoff = await page.getByRole("textbox", { name: "Engineering handoff" }).inputValue();
     for (const text of ["Example Office", "Cloud service plus a read-only archive", "$600 setup and $60 per month", "Verify the historical records viewer", "Form requested", "Next Tuesday"]) assert.ok(handoff.includes(text));
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
     await page.getByRole("button", { name: "Copy notes" }).click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), handoff);
-    await page.getByText("Engineering handoff notes", { exact: true }).click();
-    await page.locator(".presentation-stage").evaluate((node) => { node.scrollTop = 0; });
-    await page.screenshot({ path: path.join(output, "engineering-review.png"), animations: "disabled" });
+    await disclosure("Consultant notes").click();
     const standalone = await download(page, page.getByRole("button", { name: "Download PDF" }), "server-retirement.pdf");
     assert.ok(standalone.toString("ascii", 0, 5) === "%PDF-");
     assert.equal((standalone.toString("latin1").match(/\/Type \/Page\b/g) || []).length, 5);
@@ -157,12 +177,16 @@ async function verify() {
     await pageHeading(page, "What still runs on your server?");
     assert.equal(page.url(), standaloneUrl);
     await nav.getByRole("button", { name: "Applications", exact: true }).click();
-    assert.equal(await imaging.getByLabel("Review status").inputValue(), "confirmed");
-    assert.equal(await imaging.getByLabel("After the change").inputValue(), "Vendor-supported imaging host");
+    await topics.getByRole("button", { name: "3D imaging", exact: true }).click();
+    const custom = quick("Vendor-supported imaging host");
+    assert.equal(await custom.getAttribute("aria-pressed"), "true");
+    await disclosure("Worksheet details").click();
+    assert.equal(await page.getByLabel("Review status").inputValue(), "confirmed");
+    await disclosure("Worksheet details").click();
     await page.setViewportSize({ width: 390, height: 844 });
-    await checkWorksheetLayout(page, "mobile-worksheet.png");
+    await topics.getByRole("button", { name: "Practice management", exact: true }).click();
+    await checkGuidedLayout(page, "mobile-worksheet.png", true);
     await page.setViewportSize({ width: 1440, height: 900 });
-
     await page.goto(origin + "/generator/");
     const backup = JSON.parse((await download(page, page.getByRole("button", { name: "Export report backup" }), "synthetic-backup.json")).toString());
     const project = backup.projects.find((item) => item.type === "server-retirement");
@@ -187,9 +211,11 @@ async function verify() {
     await toggle.check();
     await page.getByRole("button", { name: "Open server worksheet" }).click();
     await pageHeading(page, "Where will your applications run?");
-    assert.equal(await imaging.getByLabel("After the change").inputValue(), "");
-    await imaging.getByLabel("Today").fill("Example on-premises host");
-    await imaging.getByLabel("Review status").selectOption("local");
+    await topics.getByRole("button", { name: "3D imaging", exact: true }).click();
+    await disclosure("Worksheet details").click();
+    assert.equal(await page.getByLabel("After the change").inputValue(), "");
+    await page.getByLabel("Today", { exact: true }).fill("Example on-premises host");
+    await quick("Needs our server").click();
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("button", { name: "Present", exact: true }).click();
     await nav.getByRole("button", { name: "Server retirement", exact: true }).click();
@@ -206,9 +232,9 @@ async function verify() {
     assert.ok((await preview.locator(".sr-pdf").allTextContents()).join(" ").includes("Example on-premises host"));
     assert.ok((await preview.locator(".sr-pdf").allTextContents()).join(" ").includes("Server still required"));
     const closing = preview.locator(".sr-pdf").last();
-    assert.ok((await closing.textContent()).includes("Continue with your Technology Consultant"));
-    assert.ok((await closing.textContent()).includes("Questions for Engineering"));
-    assert.ok(!(await closing.textContent()).includes("Ready for Engineering review"));
+    const recap = await closing.textContent();
+    assert.ok(recap.includes("Your next step") && recap.includes("Still deciding"));
+    assert.doesNotMatch(recap, /Questions for Engineering|areas reviewed|Ready for Engineering review/);
     await preview.locator(".sr-pdf").nth(1).screenshot({ path: path.join(output, "thr-pdf-worksheet.png") });
     await page.goto(reviewUrl);
     await toggle.uncheck();
@@ -222,8 +248,10 @@ async function verify() {
     assert.equal(pageCount(included) - pageCount(excluded), 5);
     await toggle.check();
     await page.getByRole("button", { name: "Open server worksheet" }).click();
-    assert.equal(await imaging.getByLabel("Review status").inputValue(), "local");
-    assert.equal(await imaging.getByLabel("Today").inputValue(), "Example on-premises host");
+    await topics.getByRole("button", { name: "3D imaging", exact: true }).click();
+    assert.equal(await quick("Needs our server").getAttribute("aria-pressed"), "true");
+    await disclosure("Worksheet details").click();
+    assert.equal(await page.getByLabel("Today", { exact: true }).inputValue(), "Example on-premises host");
     assert.deepEqual(errors, []);
     console.log("Verified standalone, reopened worksheet, mobile width, optional THR navigation, PDF preview, and all three PDF downloads.");
   } catch (error) {

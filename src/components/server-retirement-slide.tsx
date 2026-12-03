@@ -1,14 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Project } from "@/lib/projects/types";
 import {
-  ACKNOWLEDGEMENTS, CLIENT_DIRECTIONS, COMPLIANCE_NOTE, IDENTITY_CONTROLS, IDENTITY_PATHS, OPENING,
-  RETIREMENT_STEPS, SERVER_COMPARISON, SERVER_ROLES, WORKLOADS, WORKLOAD_STATUS,
-  needsDestination, retirementHandoff, retirementReview, retirementSummary, workloadAnswer,
-  type RetirementStep, type ServerRetirementReview, type WorkloadAnswer, type WorkloadId,
+  ACKNOWLEDGEMENTS, CLIENT_NEXT_STEPS, COMPLIANCE_NOTE, IDENTITY_CONTROLS, IDENTITY_PATHS, OPENING,
+  RETIREMENT_STEPS, SERVER_COMPARISON, SERVER_ROLES, SIGN_IN_CHOICES, WORKLOADS, WORKLOAD_STATUS,
+  needsDestination, retirementHandoff, retirementReview, retirementSummary, reviseWorkload, workloadAnswer, workloadTopics,
+  type RetirementStep, type ServerRetirementReview, type WorkloadAnswer,
 } from "@/lib/server-retirement/review";
+import { A360ServiceIcon } from "./a360-service-icon";
+import { CheckIcon, CloudIcon } from "./icons";
+import { SegmentIcon } from "./segment-icon";
 import styles from "./server-retirement.module.css";
+
+type SaveReview = (changes: Partial<ServerRetirementReview>) => void;
 
 export function ServerRetirementToggle({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
   return <label className="agreement-toolbar-toggle">
@@ -17,7 +22,7 @@ export function ServerRetirementToggle({ checked, onChange }: { checked: boolean
   </label>;
 }
 
-// Commit text on leaving a field so a large report is not recompressed on every keystroke.
+// Commit on blur so typing does not recompress a large report on every keystroke.
 function AnswerField({ label, value, onSave, placeholder, maxLength = 140 }: {
   label: string; value: string; onSave: (text: string) => void; placeholder?: string; maxLength?: number;
 }) {
@@ -30,24 +35,121 @@ function AnswerField({ label, value, onSave, placeholder, maxLength = 140 }: {
   </label>;
 }
 
-export function ServerRetirementSlide({ project, stepId, onUpdate }: {
-  project: Project; stepId: RetirementStep; onUpdate: (value: Project) => void;
+function ChoiceCard({ group, label, description, icon, checked, onChoose }: {
+  group: string; label: string; description: string; icon: ReactNode; checked: boolean; onChoose: () => void;
 }) {
-  const review = retirementReview(project);
-  const index = RETIREMENT_STEPS.findIndex((item) => item.id === stepId);
-  const step = RETIREMENT_STEPS[index];
+  const descriptionId = useId();
+  return <label className={styles.choiceCard} data-selected={checked}>
+    <span className={styles.icon}>{icon}</span>
+    <input type="radio" name={group} checked={checked} onChange={onChoose} aria-label={label} aria-describedby={descriptionId} />
+    <strong>{label}</strong><span id={descriptionId}>{description}</span>
+  </label>;
+}
+
+function Comparison() {
+  const [topic, setTopic] = useState(0);
+  const row = SERVER_COMPARISON[topic];
+  return <>
+    <div className={styles.topicPills} role="group" aria-label="Compare by topic">
+      {SERVER_COMPARISON.map((item, index) => <button type="button" key={item.topic} aria-pressed={index === topic}
+        onClick={() => setTopic(index)}>{item.topic}</button>)}
+    </div>
+    <div className={styles.comparison} aria-live="polite">
+      <article><span className={styles.icon}><SegmentIcon name="server" /></span><h3>Keep an onsite server</h3><p>{row.local}</p></article>
+      <article><span className={styles.icon}><CloudIcon /></span><h3>Move to the cloud</h3><p>{row.cloud}</p></article>
+    </div>
+  </>;
+}
+
+const topicStatus: Record<WorkloadAnswer["status"], string> = {
+  open: "Still deciding", planned: "Proposed", confirmed: "Confirmed", local: "Needs a server", unused: "Not used",
+};
+
+function WorkloadQuestions({ stepId, topicIndex, onTopic, review, save }: {
+  stepId: RetirementStep; topicIndex: number; onTopic: (index: number) => void; review: ServerRetirementReview; save: SaveReview;
+}) {
+  const topics = workloadTopics(stepId);
+  const item = topics[topicIndex] ?? topics[0];
+  const row = workloadAnswer(review, item.id);
+  const saved = review.workloads[item.id];
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const stage = panel.current?.closest(".presentation-stage");
+    if (stage) stage.scrollTop = 0;
+  }, [item.id]);
+  const destinations: string[] = [...item.options];
+  if (needsDestination(row.status) && row.destination && !destinations.includes(row.destination)) destinations.push(row.destination);
+
+  function change(changes: Partial<WorkloadAnswer>) {
+    save({ workloads: { ...review.workloads, [item.id]: reviseWorkload(row, changes) } });
+  }
+
+  return <div className={styles.guided}>
+    <nav className={styles.topicRail} aria-label="Discussion topics">
+      {topics.map((topic, index) => {
+        const answer = workloadAnswer(review, topic.id);
+        return <button type="button" key={topic.id} aria-label={topic.label} aria-current={index === topicIndex ? "step" : undefined}
+          aria-describedby={answer.status !== "open" ? `status-${topic.id}` : undefined}
+          aria-controls="retirement-question" onClick={() => onTopic(index)}>
+          <span className={styles.topicMark} data-status={answer.status} aria-hidden="true">{answer.status === "confirmed" && <CheckIcon />}</span>
+          <span>{topic.label}</span>
+          {answer.status !== "open" && <small id={`status-${topic.id}`}>{topicStatus[answer.status]}</small>}
+        </button>;
+      })}
+    </nav>
+    <article key={item.id} ref={panel} className={styles.question} id="retirement-question" aria-labelledby="retirement-question-title">
+      <h3 id="retirement-question-title">{item.question}</h3><p>{item.hint}</p>
+      <div className={styles.answers} role="group" aria-label="Possible answers">
+        {destinations.map((destination) => <button key={destination} type="button"
+          aria-pressed={needsDestination(row.status) && row.destination === destination}
+          onClick={() => change({ destination, status: row.status === "confirmed" && row.destination === destination ? "confirmed" : "planned" })}>
+          {destination}</button>)}
+        <button type="button" aria-pressed={row.status === "local"} onClick={() => change({ status: "local",
+          destination: row.status === "local" && row.destination ? row.destination : "Onsite server" })}>Needs our server</button>
+        <button type="button" aria-pressed={Boolean(saved) && row.status === "open"} onClick={() => change({ status: "open" })}>Still deciding</button>
+        <button type="button" aria-pressed={row.status === "unused"} onClick={() => change({ status: "unused" })}>We don’t use this</button>
+      </div>
+      <details className={styles.disclosure}><summary>Worksheet details</summary>
+        <p>{item.prompt}</p>
+        <div className={styles.noteFields}>
+          <AnswerField label="Today" value={row.current} onSave={(current) => change({ current })} placeholder="Current system or host" />
+          <AnswerField label="After the change" value={row.destination} onSave={(destination) => change({ destination })} placeholder="Proposed system or host" />
+          <label className={styles.field}><span>Review status</span><select value={row.status} onChange={(e) => change({ status: e.target.value as WorkloadAnswer["status"] })}>
+            {(Object.keys(WORKLOAD_STATUS) as WorkloadAnswer["status"][]).map((value) => <option key={value} value={value} disabled={needsDestination(value) && !row.destination.trim()}>{WORKLOAD_STATUS[value]}</option>)}
+          </select></label>
+        </div>
+      </details>
+    </article>
+  </div>;
+}
+
+function StaffAccess({ review, save }: { review: ServerRetirementReview; save: SaveReview }) {
+  const icons = { domain: <SegmentIcon name="server" />, entra: <CloudIcon />, workgroup: <A360ServiceIcon service="workstations" /> };
+  return <>
+    <div className={styles.choiceGrid} role="group" aria-label="Staff sign-in options" data-presentation-interactive="true">
+      {(["domain", "entra", "workgroup"] as const).map((key) => <ChoiceCard key={key} group="staff-access" label={SIGN_IN_CHOICES[key].label}
+        description={SIGN_IN_CHOICES[key].detail} icon={icons[key]} checked={review.identity === key}
+        onChoose={() => save({ identity: key })} />)}
+    </div>
+    <button type="button" className={styles.quietChoice} aria-pressed={review.identity === "undecided"}
+      onClick={() => save({ identity: "undecided" })}>Help us choose</button>
+    {review.identity === "workgroup" && <p className={styles.clientNote}>For Advantage 360, we’ll review the form for declining centralized sign-in with you.</p>}
+    {review.identity === "entra" && <p className={styles.clientNote}>Your consultant will check which Microsoft licenses your staff would need.</p>}
+    <details className={styles.disclosure}><summary>Sign-in details</summary>
+      <p>{IDENTITY_PATHS[review.identity].detail} {IDENTITY_PATHS[review.identity].next}</p>
+      {review.identity === "workgroup" && <label className={styles.field}><span>Acknowledgement form</span><select value={review.acknowledgement} onChange={(event) => save({ acknowledgement: event.target.value as ServerRetirementReview["acknowledgement"] })}>
+        {Object.entries(ACKNOWLEDGEMENTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select></label>}
+      {review.identity === "entra" && <AnswerField label="Licensing estimate and billing period" value={review.licensing} onSave={(licensing) => save({ licensing })} placeholder="Users, price, and billing term" />}
+      <p>{IDENTITY_CONTROLS}</p><p>{COMPLIANCE_NOTE}</p>
+    </details>
+  </>;
+}
+
+function ConsultantNotes({ client, review, save }: { client: string; review: ServerRetirementReview; save: SaveReview }) {
   const summary = retirementSummary(review);
   const notesField = useRef<HTMLTextAreaElement>(null);
   const [copyStatus, setCopyStatus] = useState("");
-
-  function save(changes: Partial<ServerRetirementReview>) {
-    onUpdate({ ...project, serverRetirement: { ...review, ...changes }, updatedAt: new Date().toISOString() });
-  }
-  function saveWorkload(id: WorkloadId, changes: Partial<WorkloadAnswer>) {
-    const row = { ...workloadAnswer(review, id), ...changes };
-    if (!row.destination && needsDestination(row.status)) row.status = "open";
-    save({ workloads: { ...review.workloads, [id]: row } });
-  }
   async function copyNotes() {
     const field = notesField.current;
     if (!field) return;
@@ -55,90 +157,72 @@ export function ServerRetirementSlide({ project, stepId, onUpdate }: {
       await navigator.clipboard.writeText(field.value);
       setCopyStatus("Notes copied.");
     } catch {
-      field.focus();
-      field.select();
+      field.focus(); field.select();
       setCopyStatus("Notes selected. Use your device’s Copy command.");
     }
   }
+  return <details className={styles.disclosure} onToggle={() => setCopyStatus("")}><summary>Consultant notes</summary>
+    <div className={styles.noteFields}>
+      <div>
+        <AnswerField label="One-time and recurring costs discussed" value={review.costNotes} onSave={(costNotes) => save({ costNotes, costsReviewed: false })} maxLength={240} />
+        <label className={styles.costCheck}><input type="checkbox" checked={review.costsReviewed} onChange={(e) => save({ costsReviewed: e.target.checked })} />Client understands the costs discussed</label>
+      </div>
+      <AnswerField label="Questions for Engineering" value={review.engineeringNotes} onSave={(engineeringNotes) => save({ engineeringNotes })} maxLength={320} />
+      <AnswerField label="Agreed next step" value={review.nextStep} onSave={(nextStep) => save({ nextStep })} maxLength={240} />
+      <AnswerField label="Follow-up owner" value={review.owner} onSave={(owner) => save({ owner })} maxLength={80} placeholder="Technology Consultant" />
+      <AnswerField label="Timing" value={review.timing} onSave={(timing) => save({ timing })} maxLength={80} />
+    </div>
+    <h4>{summary.headline}</h4><p>{summary.accounted} of {WORKLOADS.length} areas reviewed.</p>
+    {review.direction === "proceed" && !summary.ready && <ul>{summary.pending.map((item) => <li key={item}>{item}</li>)}</ul>}
+    <label className={styles.field}><span>{summary.ready ? "Engineering handoff" : "Discussion notes"}</span>
+      <textarea ref={notesField} readOnly rows={5} value={retirementHandoff(client, review)} /></label>
+    <div className={styles.noteActions}><button type="button" onClick={copyNotes}>Copy notes</button><span role="status">{copyStatus}</span></div>
+    {review.direction !== "undecided" && <button type="button" className={styles.textAction} onClick={() => save({ direction: "undecided" })}>Clear client preference</button>}
+  </details>;
+}
 
+function ClientDecision({ client, review, save }: { client: string; review: ServerRetirementReview; save: SaveReview }) {
+  const cloud = review.direction === "cloud" || review.direction === "proceed";
+  const selected = CLIENT_NEXT_STEPS[review.direction];
+  return <>
+    <div className={styles.choiceGrid} role="group" aria-label="Your next step" data-presentation-interactive="true">
+      <ChoiceCard group="next-step" label={CLIENT_NEXT_STEPS.cloud.label} description="Find out what could move and what it would cost."
+        icon={<CloudIcon />} checked={cloud} onChoose={() => save({ direction: "cloud" })} />
+      <ChoiceCard group="next-step" label={CLIENT_NEXT_STEPS.onsite.label} description="Plan for the server you have or its replacement."
+        icon={<SegmentIcon name="server" />} checked={review.direction === "onsite"} onChoose={() => save({ direction: "onsite" })} />
+      <ChoiceCard group="next-step" label={CLIENT_NEXT_STEPS.later.label} description="Leave the decision for another conversation."
+        icon={<SegmentIcon name="calendar" />} checked={review.direction === "later"} onChoose={() => save({ direction: "later" })} />
+    </div>
+    {review.direction !== "undecided" && <div className={styles.nextStep} aria-live="polite">
+      <CheckIcon /><div><h3>{review.direction === "proceed" ? selected.label : "What happens next"}</h3><p>{selected.detail}</p></div>
+      {review.direction === "cloud" && <button type="button" onClick={() => save({ direction: "proceed" })}>Request a migration plan</button>}
+      {review.direction === "proceed" && <button type="button" onClick={() => save({ direction: "cloud" })}>Keep exploring</button>}
+    </div>}
+    <ConsultantNotes client={client} review={review} save={save} />
+  </>;
+}
+
+export function ServerRetirementSlide({ project, stepId, topicIndex, onTopic, onUpdate }: {
+  project: Project; stepId: RetirementStep; topicIndex: number; onTopic: (index: number) => void; onUpdate: (value: Project) => void;
+}) {
+  const review = retirementReview(project);
+  const index = RETIREMENT_STEPS.findIndex((item) => item.id === stepId);
+  const step = RETIREMENT_STEPS[index];
+  function save(changes: Partial<ServerRetirementReview>) {
+    onUpdate({ ...project, serverRetirement: { ...review, ...changes }, updatedAt: new Date().toISOString() });
+  }
   return <section className={styles.slide} aria-labelledby="retirement-slide-title">
     <header className={styles.heading}>
       <span className={styles.kicker}>Server retirement <span aria-hidden="true">/</span> {index + 1} of {RETIREMENT_STEPS.length}</span>
-      <h2 id="retirement-slide-title">{step.title}</h2>
-      <p>{step.prompt}</p>
+      <h2 id="retirement-slide-title">{step.title}</h2><p>{step.prompt}</p>
     </header>
-
     {stepId === "server-roles" && <div className={styles.roles}>
-      <div className={styles.serverPanel}>
-        <div className={styles.serverRack} aria-hidden="true"><i /><i /><i /></div>
-        <h3>Your onsite server</h3><p>{OPENING}</p>
-      </div>
+      <div className={styles.serverPanel}><span className={styles.icon}><SegmentIcon name="server" /></span><h3>Your onsite server</h3><p>{OPENING}</p></div>
       <div className={styles.roleList}>{SERVER_ROLES.map((role) => <article key={role.title}><h3>{role.title}</h3><p>{role.detail}</p></article>)}</div>
     </div>}
-
-    {stepId === "server-options" && <table className={styles.compare}>
-      <thead><tr><th scope="col">Consideration</th><th scope="col">Keep an onsite server</th><th scope="col">Move workloads to the cloud</th></tr></thead>
-      <tbody>{SERVER_COMPARISON.map((row) => <tr key={row.topic}><th scope="row">{row.topic}</th><td>{row.local}</td><td>{row.cloud}</td></tr>)}</tbody>
-    </table>}
-
-    {(stepId === "server-applications" || stepId === "server-resources") && <div className={styles.worksheet}>
-      {WORKLOADS.filter((item) => item.step === stepId).map((item) => {
-        const row = workloadAnswer(review, item.id);
-        return <div key={item.id} className={styles.workload} role="group" aria-labelledby={`retirement-${item.id}`}>
-          <h3 id={`retirement-${item.id}`}>{item.label}</h3><p>{item.prompt}</p>
-          <div className={styles.fields}>
-            <AnswerField label="Today" value={row.current} placeholder="Current system or host" onSave={(current) => saveWorkload(item.id, { current })} />
-            <AnswerField label="After the change" value={row.destination} placeholder="Planned system or host" onSave={(destination) => saveWorkload(item.id, { destination })} />
-            <label className={styles.field}><span>Review status</span><select value={row.status} onChange={(event) => saveWorkload(item.id, { status: event.target.value as WorkloadAnswer["status"] })}>
-              {(Object.keys(WORKLOAD_STATUS) as WorkloadAnswer["status"][]).map((value) => <option key={value} value={value} disabled={needsDestination(value) && !row.destination.trim()}>{WORKLOAD_STATUS[value]}</option>)}
-            </select></label>
-          </div>
-        </div>;
-      })}
-    </div>}
-
-    {stepId === "server-identity" && <>
-      <fieldset className={styles.identityChoices}><legend>Identity path</legend>
-        {(["domain", "entra", "workgroup", "undecided"] as const).map((key) => <label className={styles.identityChoice} key={key} data-selected={review.identity === key}>
-          <span><input type="radio" name="retirement-identity" checked={review.identity === key} onChange={() => save({ identity: key })} /><strong>{IDENTITY_PATHS[key].label}</strong></span>
-          {key !== "undecided" && <small>{IDENTITY_PATHS[key].detail}</small>}
-        </label>)}
-      </fieldset>
-      {review.identity !== "undecided" && <div className={styles.callout}><strong>{IDENTITY_PATHS[review.identity].label}</strong><p>{IDENTITY_PATHS[review.identity].next}</p>
-        {review.identity === "workgroup" && <label className={styles.field}><span>Acknowledgement form</span><select value={review.acknowledgement} onChange={(event) => save({ acknowledgement: event.target.value as ServerRetirementReview["acknowledgement"] })}>
-          {Object.entries(ACKNOWLEDGEMENTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select></label>}
-        {review.identity === "entra" && <AnswerField label="Licensing estimate and billing period" value={review.licensing} onSave={(licensing) => save({ licensing })} placeholder="Confirm user count, current rates, and billing term" />}
-      </div>}
-      <p className={styles.note}>{IDENTITY_CONTROLS}</p><p className={styles.note}>{COMPLIANCE_NOTE}</p>
-    </>}
-
-    {stepId === "server-decision" && <>
-      <div className={styles.decisionFields}>
-        <label className={styles.field}><span>Client preference</span><select value={review.direction} onChange={(event) => save({ direction: event.target.value as ServerRetirementReview["direction"] })}>
-          {Object.entries(CLIENT_DIRECTIONS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select></label>
-        <div className={styles.costFields}>
-          <AnswerField label="One-time and recurring costs discussed" value={review.costNotes} onSave={(costNotes) => save({ costNotes, costsReviewed: false })} maxLength={240} placeholder="Setup or project costs, monthly fees, and billing terms" />
-          <label className={styles.costCheck}><input type="checkbox" checked={review.costsReviewed} onChange={(event) => save({ costsReviewed: event.target.checked })} /><span>Client understands the costs discussed</span></label>
-        </div>
-        <AnswerField label="Questions for Engineering" value={review.engineeringNotes} onSave={(engineeringNotes) => save({ engineeringNotes })} maxLength={320} placeholder="Vendor support, access to older records, or workstation suitability" />
-        <AnswerField label="Agreed next step" value={review.nextStep} onSave={(nextStep) => save({ nextStep })} maxLength={240} placeholder="What did we agree to do?" />
-        <AnswerField label="Follow-up owner" value={review.owner} onSave={(owner) => save({ owner })} maxLength={80} placeholder="Technology Consultant" />
-        <AnswerField label="Timing" value={review.timing} onSave={(timing) => save({ timing })} maxLength={80} placeholder="When should we follow up?" />
-      </div>
-      <div className={styles.summary}>
-        <span>{summary.accounted} of {WORKLOADS.length} areas reviewed</span><h3>{summary.headline}</h3><p>{summary.followUp}</p>
-        {review.direction === "proceed" && !summary.ready && <ul>{summary.pending.map((item) => <li key={item}>{item}</li>)}</ul>}
-        {summary.open.length > 0 && <p><strong>To confirm</strong> {summary.open.map((item) => item.label).join(", ")}</p>}
-        {summary.planned.length > 0 && <p><strong>Proposed for verification</strong> {summary.planned.map((item) => item.label).join(", ")}</p>}
-        {summary.local.length > 0 && <p><strong>Still needs a server</strong> {summary.local.map((item) => item.label).join(", ")}</p>}
-        <p><strong>Staff access</strong> {IDENTITY_PATHS[review.identity].label}{review.identity === "workgroup" && ` · ${ACKNOWLEDGEMENTS[review.acknowledgement]}`}</p>
-        <details className={styles.handoffNotes} onToggle={() => setCopyStatus("")}><summary>{summary.ready ? "Engineering handoff notes" : "Discussion notes"}</summary>
-          <textarea ref={notesField} aria-label="Notes from this discussion" readOnly rows={6} value={retirementHandoff(project.client.name, review)} />
-          <button type="button" onClick={copyNotes}>Copy notes</button><span role="status">{copyStatus}</span>
-        </details>
-      </div>
-    </>}
+    {stepId === "server-options" && <Comparison />}
+    {(stepId === "server-applications" || stepId === "server-resources") && <WorkloadQuestions stepId={stepId} topicIndex={topicIndex} onTopic={onTopic} review={review} save={save} />}
+    {stepId === "server-identity" && <StaffAccess review={review} save={save} />}
+    {stepId === "server-decision" && <ClientDecision client={project.client.name} review={review} save={save} />}
   </section>;
 }

@@ -1,5 +1,7 @@
 # Unreleased
 
+- Guide server retirement conversations one question at a time with selectable answers, plain-language sign-in choices, and a three-choice closing slide. The client PDF summarizes their decision and agreed follow-up. Consultants can expand the detailed worksheet and copy the Engineering handoff.
+
 - Fit all four application or office resource cards on a 720p laptop screen during server retirement presentations. Each card groups the current host and proposed host above the review status.
 
 - Improve contrast on the navy server retirement slides and move worksheet headings inside their cards. The closing slide and PDF now capture the client's cost review, technical questions, and decision. The Technology Consultant can copy the completed worksheet for Engineering once the client chooses planning.
