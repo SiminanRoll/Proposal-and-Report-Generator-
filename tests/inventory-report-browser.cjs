@@ -90,7 +90,7 @@ async function verify() {
     assert.equal((bytes.toString("latin1").match(/\/Type \/Page\b/g) || []).length, 1);
     const exported = await page.evaluate(() => window.inventoryPdfProof);
     assert.ok(exported, "captured the printed inventory document");
-    const preview = await page.context().newPage();
+    const preview = await browser.newPage({ viewport: { width: 850, height: 1100 } });
     await preview.setContent(exported);
     assert.equal(await preview.getByRole("heading", { name: "Inventory Report", exact: true }).count(), 1);
     assert.equal(await preview.locator("section[data-pdf-page]").count(), 1);
