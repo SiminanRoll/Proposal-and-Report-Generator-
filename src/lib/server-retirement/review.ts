@@ -27,11 +27,11 @@ export const SERVER_COMPARISON = [
 ];
 
 export const WORKLOADS = [
-  { id: "practice-management", step: "server-applications", label: "Practice management", prompt: "Which system will run your schedule and charts? How will staff get read-only access to older records? Note any integrations to verify." },
+  { id: "practice-management", step: "server-applications", label: "Practice management", prompt: "Which system or cloud edition supports your schedule, charts, and integrations? How will staff get read-only access to older records?" },
   { id: "imaging-2d", step: "server-applications", label: "2D imaging", prompt: "Where will images and the database live? Ask the vendor about capture devices and licensing keys." },
   { id: "imaging-3d", step: "server-applications", label: "3D imaging", prompt: "Confirm the supported host for the scanner, viewer, and 3D data. Check workstation or NAS support with the vendor." },
   { id: "accounting", step: "server-applications", label: "Accounting", prompt: "Who uses the company file? Check local hosting or a supported move to QuickBooks Online or Sage Online." },
-  { id: "documents", step: "server-resources", label: "Shared documents", prompt: "Which shared folders and files stored only on individual PCs need to move? Discuss a cloud drive, NAS, or supported workstation." },
+  { id: "documents", step: "server-resources", label: "Shared documents", prompt: "Where will shared folders and files stored only on PCs live? Consider SharePoint, OneDrive, Google Drive, Dropbox, a NAS, or a supported workstation." },
   { id: "printers", step: "server-resources", label: "Printers", prompt: "Can staff print directly over the network? For a workstation share, check the connecting devices against Windows limits." },
   { id: "integrations", step: "server-resources", label: "Other applications and devices", prompt: "Check patient reminders, Weave, licensing services, and any other add-ons with the software vendor." },
   { id: "recovery", step: "server-resources", label: "Backup and recovery", prompt: "Who protects each remaining data set, where are the copies, and how would the office recover it?" },
