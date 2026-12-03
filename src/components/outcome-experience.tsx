@@ -69,6 +69,8 @@ import { AgreementBreakdownPresentation } from "./agreement-breakdown-presentati
 import { includedAgreement } from "@/lib/outcomes/agreement-breakdown";
 import type { ProjectAgreementBreakdown } from "@/lib/projects/types";
 import { BackupRecoveryPresentation } from "./backup-recovery-presentation";
+import { ServerRetirementSlide, ServerRetirementToggle } from "./server-retirement-slide";
+import { RETIREMENT_STEPS, includeServerRetirement, isRetirementStep, type RetirementStep } from "@/lib/server-retirement/review";
 import { TechnologyBudgetOutlookPresentation, TechnologyBudgetOutlookToggle } from "./technology-budget-outlook";
 import { withManualInventory } from "@/lib/outcomes/manual-inventory";
 import type { ProjectManualInventoryDevice } from "@/lib/projects/types";
@@ -88,9 +90,11 @@ import {
 
 const STANDARD_SECTIONS = ["overview", "findings", "plan", "recap"] as const;
 const CLIENT_REPORT_SECTIONS = ["overview", "security", "backup", "lifecycle", "details", "plan", "recap"] as const;
-type PresentationSection = (typeof CLIENT_REPORT_SECTIONS)[number] | (typeof STANDARD_SECTIONS)[number] | "advantage" | "investment" | "authorization" | "hipaa" | "remote-access" | "remote-access-handoff" | "far" | "priorities" | "agreement" | "budget";
+type PresentationSection = (typeof CLIENT_REPORT_SECTIONS)[number] | (typeof STANDARD_SECTIONS)[number] | "advantage" | "investment" | "authorization" | "hipaa" | "remote-access" | "remote-access-handoff" | "far" | "priorities" | "agreement" | "budget" | RetirementStep;
 
 function sectionsFor(project: Project, includeTechnologyBudgetOutlook = false): PresentationSection[] {
+  const retirement = includeServerRetirement(project) ? RETIREMENT_STEPS.map((step) => step.id) : [];
+  if (project.type === "server-retirement") return retirement;
   const far: PresentationSection[] = hasFarPresentationItems(project) ? ["far"] : [];
   const hipaa: PresentationSection[] = project.hipaa.enabled ? ["hipaa"] : [];
   const access: PresentationSection[] = hasRemoteAccessSource(project) ? ["remote-access"] : [];
@@ -103,7 +107,7 @@ function sectionsFor(project: Project, includeTechnologyBudgetOutlook = false): 
     const priorities: PresentationSection[] = farTopPriorities(project).length ? ["priorities"] : [];
     const agreement: PresentationSection[] = includedAgreement(project) ? ["agreement"] : [];
     const planning: PresentationSection[] = isNoActionNeeded(project) ? [] : ["plan"];
-    return [...beginning, ...hipaa, ...access, ...planning, ...budget, ...priorities, ...agreement, "recap", ...support];
+    return [...beginning, ...retirement, ...hipaa, ...access, ...planning, ...budget, ...priorities, ...agreement, "recap", ...support];
   }
   if (project.type !== "client-report") {
     const technical: PresentationSection[] = technologyAssessmentAvailable(project) ? ["security", "lifecycle", "details"] : [];
@@ -114,10 +118,12 @@ function sectionsFor(project: Project, includeTechnologyBudgetOutlook = false): 
     : [...STANDARD_SECTIONS];
   const revised: PresentationSection[] = [base[0], ...far, ...base.slice(1)];
   const reviewIndex = revised.includes("plan") ? revised.indexOf("plan") : revised.indexOf("recap");
-  return [...revised.slice(0, reviewIndex), ...hipaa, ...access, ...revised.slice(reviewIndex), ...support];
+  return [...revised.slice(0, reviewIndex), ...retirement, ...hipaa, ...access, ...revised.slice(reviewIndex), ...support];
 }
 
 function sectionLabel(value: PresentationSection): string {
+  const retirementStep = RETIREMENT_STEPS.find((step) => step.id === value);
+  if (retirementStep) return retirementStep.label;
   if (value === "overview") return "Introduction";
   if (value === "lifecycle") return "Equipment age";
   if (value === "security") return "Security";
@@ -494,9 +500,15 @@ function StandardOverview({ project }: { project: Project }) {
   return <div className="presentation-overview"><div className="presentation-overview-copy"><span className="presentation-kicker">{presentationType(project)} · Prepared for {project.client.name}</span><h1>{project.presentation.title}</h1><p>{project.presentation.executiveSummary}</p></div><div className="presentation-score-stack"><div className="presentation-score priority"><strong><AnimatedNumber value={severityCount(project.findings, "priority")} delay={240} /></strong><span>Priority</span></div><div className="presentation-score attention"><strong><AnimatedNumber value={severityCount(project.findings, "attention")} delay={320} /></strong><span>Attention</span></div><div className="presentation-score healthy"><strong><AnimatedNumber value={severityCount(project.findings, "healthy")} delay={400} /></strong><span>Healthy</span></div></div>{project.painPoints.length > 0 && <div className="presentation-pain"><span>What matters most</span><strong>{project.painPoints[0]}</strong></div>}</div>;
 }
 
-function ClientPresentation({ project, onUpdate, onClose, onDownloadPdf, pdfBusy, includeTechnologyBudgetOutlook }: { project: Project; onUpdate: (project: Project) => void; onClose: () => void; onDownloadPdf: () => Promise<void>; pdfBusy: boolean; includeTechnologyBudgetOutlook: boolean }) {
+export function ClientPresentation({ project, onUpdate, onClose, onDownloadPdf, pdfBusy, includeTechnologyBudgetOutlook, initialSection, saveError }: {
+  project: Project; onUpdate: (project: Project) => void; onClose: () => void; onDownloadPdf: () => Promise<void>;
+  pdfBusy: boolean; includeTechnologyBudgetOutlook: boolean; initialSection?: RetirementStep; saveError?: string;
+}) {
   const sections = useMemo(() => sectionsFor(project, includeTechnologyBudgetOutlook), [project, includeTechnologyBudgetOutlook]);
-  const [section, setSection] = useState<PresentationSection>(sections[0]);
+  const [section, setSection] = useState<PresentationSection>(initialSection && sections.includes(initialSection) ? initialSection : sections[0]);
+  const standalone = project.type === "server-retirement";
+  const navSections = standalone ? sections : sections.filter((item) => !isRetirementStep(item) || item === "server-roles");
+  const activeNav = !standalone && isRetirementStep(section) ? "server-roles" : section;
   const [direction, setDirection] = useState<"forward" | "backward">("forward");
   const sectionIndex = Math.max(0, sections.indexOf(section));
   const presentationDocumentTitle = clientFacingDocumentTitle(project);
@@ -540,7 +552,8 @@ function ClientPresentation({ project, onUpdate, onClose, onDownloadPdf, pdfBusy
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose, sectionIndex, sections]);
 
-  return <div className="presentation-overlay" role="dialog" aria-modal="true" aria-label="Client presentation"><div className="presentation-shell"><header className="presentation-topbar"><div className="presentation-brand"><img src="/advantage-mark.png" alt="" /><img className="presentation-wordmark" src="/advantage-wordmark-no-a.png" alt="Advantage Technologies" /></div><nav className="presentation-progress-nav" data-section-count={sections.length} style={{ "--presentation-progress": `${sections.length > 1 ? (sectionIndex / (sections.length - 1)) * 100 : 100}%` } as CSSProperties}>{sections.map((item, index) => <button key={item} type="button" className={section === item ? "active" : index < sectionIndex ? "complete" : "upcoming"} onClick={() => navigateTo(item)}>{sectionLabel(item)}</button>)}</nav><div className="presentation-topbar-actions"><button className="presentation-pdf" type="button" disabled={pdfBusy} onClick={onDownloadPdf} title="Download the same finished client PDF available from the report generator">{pdfBusy ? "Preparing PDF…" : "Download PDF"}</button><button className="presentation-close" type="button" onClick={onClose}>Close</button></div></header><main className={`presentation-stage presentation-stage-${section}`} aria-live="polite"><div key={section} className={`presentation-slide-motion motion-${direction}`}>
+  return <div className="presentation-overlay" role="dialog" aria-modal="true" aria-label="Client presentation"><div className="presentation-shell"><header className="presentation-topbar"><div className="presentation-brand"><img src="/advantage-mark.png" alt="" /><img className="presentation-wordmark" src="/advantage-wordmark-no-a.png" alt="Advantage Technologies" /></div><nav className="presentation-progress-nav" data-section-count={navSections.length} style={{ "--presentation-progress": `${sections.length > 1 ? (sectionIndex / (sections.length - 1)) * 100 : 100}%` } as CSSProperties}>{navSections.map((item) => <button key={item} type="button" className={activeNav === item ? "active" : sections.indexOf(item) < sectionIndex ? "complete" : "upcoming"} aria-current={activeNav === item ? "step" : undefined} onClick={() => navigateTo(item)}>{item === "server-roles" && !standalone ? "Server retirement" : sectionLabel(item)}</button>)}</nav><div className="presentation-topbar-actions"><button className="presentation-pdf" type="button" disabled={pdfBusy} onClick={onDownloadPdf} title="Download the same finished client PDF available from the report generator">{pdfBusy ? "Preparing PDF…" : "Download PDF"}</button><button className="presentation-close" type="button" onClick={onClose}>Close</button></div></header><main className={`presentation-stage presentation-stage-${section}`} aria-live="polite">{saveError && <p className="workspace-save-error" role="alert">{saveError}</p>}<div key={section} className={`presentation-slide-motion motion-${direction}`}>
+    {isRetirementStep(section) && <ServerRetirementSlide stepId={section} project={project} onUpdate={onUpdate} />}
     {section === "far" && <FarEvidencePresentation project={project} />}
     {section === "priorities" && <FarTopPrioritiesPresentation project={project} onUpdate={onUpdate} />}
     {section === "overview" && (project.type === "client-report" && clientReportAvailable(project) ? <ClientReportOverview project={project} /> : project.type !== "client-report" ? <ProposalOverviewPresentation project={project} /> : <StandardOverview project={project} />)}
@@ -633,6 +646,7 @@ export function OutcomeExperience({
   canReprocessSources,
   onSetPlanningMode,
   initialPresent = false,
+  saveError,
 }: {
   project: Project;
   onUpdate: (project: Project) => void;
@@ -644,8 +658,10 @@ export function OutcomeExperience({
   canReprocessSources: boolean;
   onSetPlanningMode: (mode: PlanningRecommendationMode) => void;
   initialPresent?: boolean;
+  saveError?: string;
 }) {
   const [presenting, setPresenting] = useState(initialPresent);
+  const [initialRetirementStep, setInitialRetirementStep] = useState<RetirementStep>();
   const [editing, setEditing] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [includeTechnologyBudgetOutlook, setIncludeTechnologyBudgetOutlook] = useState(true);
@@ -741,6 +757,12 @@ export function OutcomeExperience({
     setInventoryEditOpen(false);
   }
 
+  const retirementControls = project.type === "client-report" && <><ServerRetirementToggle checked={includeServerRetirement(project)}
+    onChange={(checked) => onUpdate({ ...project, includeServerRetirement: checked })} />
+    {includeServerRetirement(project) && <button className="button secondary compact" type="button" disabled={Boolean(reportReconciliation && !reportReconciliation.passed)}
+      onClick={() => { setInitialRetirementStep("server-applications"); setPresenting(true); }}>Open server worksheet</button>}
+  </>;
+
   return <>
     {proposalProject && <ProposalPricingEditor project={project} onUpdate={onUpdate} />}
 
@@ -748,6 +770,7 @@ export function OutcomeExperience({
       <section className="report-workspace-toolbar" aria-label="Report controls">
         <div className="report-workspace-primary-actions">
           <TechnologyBudgetOutlookToggle checked={includeTechnologyBudgetOutlook} onChange={setIncludeTechnologyBudgetOutlook} />
+          {retirementControls}
           <label className="agreement-toolbar-toggle"><input type="checkbox" checked={Boolean(includedAgreement(project))} onChange={(event) => toggleAgreement(event.target.checked)}/><span>Include agreement breakdown</span></label>
           <button className="button secondary compact agreement-edit-button" type="button" onClick={() => setAgreementEditOpen(true)}>Edit services &amp; pricing</button>
           <button className="button secondary report-present-button" type="button" disabled={Boolean(reportReconciliation && !reportReconciliation.passed)} title={reportReconciliation && !reportReconciliation.passed ? "Resolve the inventory mismatch before presenting." : "Present report"} onClick={() => setPresenting(true)}>Present</button>
@@ -781,6 +804,7 @@ export function OutcomeExperience({
       <section id="client-experience" className="report-preview-shell"><ClientReportPreview project={project} editing={editing} updatePresentation={updatePresentation} /></section>
     </> : <>
       <section className="generator-command-center outcome-command-center" aria-label="Generator controls">
+        {retirementControls}
         <div className="generator-command-group"><span>1 · Data</span><div><button className="button secondary compact" type="button" onClick={onOpenSources}>Sources & attachments</button><button className="button secondary compact" type="button" disabled={!canReprocessSources || reprocessingSources} onClick={onReprocessSources}><SparkIcon />{reprocessingSources ? "Refreshing…" : "Refresh source data"}</button></div></div>
         <div className="generator-command-group planning-mode-group"><span>2 · Planned next step</span><div className="planning-mode-toggle" role="group" aria-label="Recommended planning format"><button type="button" className={planningMode === "onsite-review" ? "active" : ""} aria-pressed={planningMode === "onsite-review"} onClick={() => onSetPlanningMode("onsite-review")}>Onsite review</button><button type="button" className={planningMode === "remote-consultation" ? "active" : ""} aria-pressed={planningMode === "remote-consultation"} onClick={() => onSetPlanningMode("remote-consultation")}>Remote consultation</button><button type="button" className={planningMode === "hourly-onsite-service" ? "active" : ""} aria-pressed={planningMode === "hourly-onsite-service"} onClick={() => onSetPlanningMode("hourly-onsite-service")}>Hourly onsite</button><button type="button" className={planningMode === "no-action-needed" ? "active" : ""} aria-pressed={planningMode === "no-action-needed"} onClick={() => onSetPlanningMode("no-action-needed")}>No immediate project</button></div></div>
         <div className="generator-command-group generator-output-group"><span>3 · Review & deliver</span><div><button className="button secondary compact" type="button" onClick={() => setEditing((value) => !value)}>{editing ? "Done editing" : "Edit summary"}</button><button className="button secondary compact" type="button" disabled={preMeetingPdfBusy} onClick={downloadPreMeeting}>{preMeetingPdfBusy ? "Preparing…" : preMeetingHipaa ? "Download pre-meeting packet" : "Download pre-meeting overview"}</button><button className="button secondary compact" type="button" onClick={draftPreMeetingEmail}>Draft pre-meeting email</button><button className="button secondary compact" type="button" onClick={() => setPresenting(true)}>Present package</button><button className="button primary compact" type="button" disabled={pdfBusy} onClick={downloadFinishedPdf}>{pdfBusy ? "Preparing PDF…" : "Download PDF"} <ArrowIcon /></button></div><small className="generator-command-guidance">{project.hipaa.enabled ? "The pre-meeting packet includes only unanswered client-facing questions." : "HIPAA questions are omitted while the HIPAA review is off."}</small>{emailDrafted && <small className="generator-command-status"><CheckIcon /> Email draft opened.</small>}</div>
@@ -791,7 +815,7 @@ export function OutcomeExperience({
     {agreementEditOpen && <AgreementBreakdownEditor value={project.agreementBreakdown} onSave={saveAgreementBreakdown} onClose={() => setAgreementEditOpen(false)} />}
     {inventoryEditOpen && <HardwareInventoryEditor project={project} onClose={() => setInventoryEditOpen(false)} onSave={saveManualInventory} />}
     {tailorOpen && <ReviewOutcomeEditor outcome={project.reviewOutcome} presentation={{ title: project.presentation.title, executiveSummary: project.presentation.executiveSummary }} planningMode={planningMode} heading="Finalize client review" description="Capture the client summary, choose what happens next, and include only actions that were actually agreed." onClose={() => setTailorOpen(false)} onSave={saveTailoredReport} />}
-    {presenting && <ClientPresentation project={project} onUpdate={onUpdate} onClose={() => setPresenting(false)} onDownloadPdf={downloadFinishedPdf} pdfBusy={pdfBusy} includeTechnologyBudgetOutlook={includeTechnologyBudgetOutlook} />}
+    {presenting && <ClientPresentation project={project} onUpdate={onUpdate} initialSection={initialRetirementStep} saveError={saveError} onClose={() => { setPresenting(false); setInitialRetirementStep(undefined); }} onDownloadPdf={downloadFinishedPdf} pdfBusy={pdfBusy} includeTechnologyBudgetOutlook={includeTechnologyBudgetOutlook} />}
   </>;
 }
 // Native Technology Health Review sections reused by the multi-practice presenter.

@@ -23,6 +23,18 @@ export interface ProjectTemplate {
 }
 
 export const PROJECT_TEMPLATES: Record<ProjectType, ProjectTemplate> = {
+  "server-retirement": {
+    type: "server-retirement",
+    eyebrow: "Client discussion",
+    title: "Server Retirement",
+    shortTitle: "Server Retirement",
+    description: "Compare onsite and cloud options and record what still needs the server.",
+    outcome: "Server retirement presentation and worksheet",
+    accent: "teal",
+    sources: [],
+    painPointLabel: "Topics to discuss",
+    painPointPlaceholder: "",
+  },
   "client-report": {
     type: "client-report",
     eyebrow: "Current client",
