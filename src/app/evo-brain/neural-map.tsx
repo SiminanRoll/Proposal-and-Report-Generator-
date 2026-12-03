@@ -28,6 +28,7 @@ const OVERVIEW_SPOTS = [
   { name: "Hammy & The Strawberry", x: 158, y: 448 },
   { name: "Brittany Myra", x: 490, y: 470 },
   { name: "Personal & Family", x: 822, y: 448 },
+  { name: "Boom Automatic", x: 158, y: 293 },
 ];
 
 type Point = { x: number; y: number; node: EvoNode };
@@ -139,8 +140,8 @@ export function EvoNeuralMap({ entries, selected, activeBranch, onSelect, onBran
         </div>
       </div>
       <div className="evo-neural-mobile-hint">Pinch the page or use the zoom controls; drag sideways when enlarged.</div>
-      <div ref={viewport} className="evo-neural-scroll" role="region" tabIndex={0} aria-label={focused ? domain.name + " knowledge map" : "Six-domain EVO knowledge map"}>
-        <svg className="evo-neural-svg" viewBox="0 0 980 585" style={{ width: (zoom * 100) + "%", minWidth: 0, maxWidth: "none", marginInline: zoom <= 1 ? "auto" : 0 }} role="group" aria-label={focused ? (mode === "connections" ? "Curated related skills for " + (active?.knowledge_profile?.label || active?.title || domain.name) : "All skills in " + domain.name) : "Six EVO knowledge domains"}>
+      <div ref={viewport} className="evo-neural-scroll" role="region" tabIndex={0} aria-label={focused ? domain.name + " knowledge map" : "EVO knowledge map with " + OVERVIEW_SPOTS.length + " domains"}>
+        <svg className="evo-neural-svg" viewBox="0 0 980 585" style={{ width: (zoom * 100) + "%", minWidth: 0, maxWidth: "none", marginInline: zoom <= 1 ? "auto" : 0 }} role="group" aria-label={focused ? (mode === "connections" ? "Curated related skills for " + (active?.knowledge_profile?.label || active?.title || domain.name) : "All skills in " + domain.name) : OVERVIEW_SPOTS.length + " EVO knowledge domains"}>
           <defs>
             <radialGradient id="evo-atlas-core" cx="35%" cy="25%" r="80%">
               <stop offset="0%" stopColor="#253e65" />

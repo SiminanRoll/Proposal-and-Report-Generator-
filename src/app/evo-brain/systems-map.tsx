@@ -47,7 +47,7 @@ export function projectGroups(entries:SystemEntry[]):Project[]{
     map.get(asset.project)!.assets.push(asset);
   }
   return [...map.values()].sort((a,b)=>{
-    const order=["evo","client-compass","captains-log","content-machine","advantage","service-area","hammy","brittany","bubblegum","pancake"];
+    const order=["evo","client-compass","captains-log","content-machine","advantage","service-area","hammy","brittany","bubblegum","pancake","boom-automatic"];
     return order.indexOf(a.id)-order.indexOf(b.id);
   });
 }

@@ -6,6 +6,7 @@ export const EVO_DOMAINS = [
   { name: "Personal & Family", short: "Personal", subtitle: "Creative projects and play", description: "Independent personal projects and family games, kept separate from customer and commercial systems.", color: "#edc579", soft: "#41301c", symbol: "★" },
   { name: "Hammy & The Strawberry", short: "Hammy", subtitle: "Stories, community and interactive worlds", description: "Hammy's book, creative identity, social life, outreach and interactive storybook world, with careful account boundaries.", color: "#ff97b2", soft: "#462839", symbol: "♥" },
   { name: "Brittany Myra", short: "Brittany", subtitle: "Jewelry, education and business knowledge", description: "Brittany's independently owned jewelry, teaching and business procedures, with her permissions and private sources respected.", color: "#d4a8fa", soft: "#3a274f", symbol: "◇" },
+  { name: "Boom Automatic", short: "Boom Automatic", subtitle: "AI Builds & Training", description: "Independent AI website and business systems, with practical beginner training and customer-owned accounts, source and assets.", color: "#ffad7b", soft: "#432c22", symbol: "B" },
 ] as const;
 
 export function domainInfo(name: string) {

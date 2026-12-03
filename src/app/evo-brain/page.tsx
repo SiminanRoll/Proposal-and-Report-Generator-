@@ -113,7 +113,7 @@ function DetailPanel({ active, branch, entries, onSelect, onBranch, onAsset }: {
     </> : branch === "All" ? <>
       <div className="evo-detail-kicker">ATLAS OVERVIEW</div>
       <div className="evo-detail-emblem"><span>✳</span></div>
-      <h3>One brain. Six worlds of knowledge.</h3>
+      <h3>One brain. {EVO_DOMAINS.length} worlds of knowledge.</h3>
       <p className="evo-detail-intro">Each domain contains its own procedures and boundaries. Select one to explore the skills behind it.</p>
       <div className="evo-overview-metrics">
         <div><strong>{entries.length}</strong><span>Skills mapped</span></div>
@@ -287,7 +287,7 @@ export default function EvoBrain() {
       requestAnimationFrame(()=>document.getElementById("evo-asset-inspector")?.scrollIntoView({behavior:"smooth",block:"start"}));
   };
 
-  return <main className="evo-root" data-evo-release="EVO-029">
+  return <main className="evo-root" data-evo-release="EVO-030">
     <header className="evo-top">
       <div className="evo-top-inner">
         <div className="evo-wordmark"><div className="evo-symbol" aria-hidden="true"><span>✳</span></div>
