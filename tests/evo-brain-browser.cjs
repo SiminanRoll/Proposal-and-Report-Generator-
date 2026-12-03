@@ -35,7 +35,7 @@ const entries = [
     knowledge_profile:{label:"Book Publishing",capabilities:["Book layout"],operations:["Prepare KDP"],inputs:["Artwork"],outputs:["Interior"],touches:["KDP"],boundaries:["Owner only"],related:[],
       assets:[{id:"hammy-book",label:"Hammy KDP book",type:"storage",status:"documented",summary:"Book production assets",evidence:"skills/hammy-book-publishing/SKILL.md",relationship:"operates"}]} }
 ];
-// Full-size 31-skill fixture exercises the densest 12-capability branch without using owner data.
+// Representative fixture exercises seven domains and a dense 12-capability branch without owner data.
 const stamp = "2026-11-21T23:28:44Z";
 const addSkill = (id, title, branch) => ({
   id,title,branch,category:"Test fixture",stage:"Starter",
@@ -58,8 +58,14 @@ const allEntries = [
   addSkill("brittany-jewelry-storytelling","Brittany Jewelry Storytelling","Brittany Myra"),
   addSkill("brittany-makes-it-course","Brittany Makes It Course","Brittany Myra"),
   addSkill("brittany-business-operations","Brittany Business Operations","Brittany Myra"),
+  {...addSkill("boom-automatic","Boom Automatic","Boom Automatic"), category:"AI enablement and training",
+    knowledge_profile:{label:"AI Builds & Training",capabilities:["AI website builds","Beginner account setup"],
+      operations:["Confirm account ownership","Teach the next lesson with an observable success check"],
+      inputs:["Customer-owned accounts","Approved project brief"],outputs:["Reviewable website","Reusable beginner lesson"],
+      touches:["Independent Boom Automatic projects"],boundaries:["Keep learner progress separate from reusable lessons","Domain ownership does not verify deployment"],
+      related:["evo-learn"],source_path:"skills/boom-automatic/SKILL.md",source_commit:"fixture"}},
 ];
-assert.equal(allEntries.length,31,"fixture must represent all registered EVO sources");
+assert.equal(allEntries.length,32,"representative fixture includes the new independent Boom Automatic domain");
 
 const mockProjects={
   evo:["EVO Brain & Skills","Owner-scoped skill registry"],
@@ -71,7 +77,8 @@ const mockProjects={
   hammy:["Hammy & the Strawberry","Independent publishing ecosystem"],
   brittany:["Brittany Myra","Independent source reference"],
   bubblegum:["BubbleGum Server","Minecraft family project"],
-  pancake:["Mr. Pancake","Browser game"]
+  pancake:["Mr. Pancake","Browser game"],
+  "boom-automatic":["Boom Automatic","Independent AI builds and beginner training"]
 };
 function fixtureAsset(id,label,type,project,url,connections=[],status="documented"){
   return {id,label,type,project,project_label:mockProjects[project][0],
@@ -106,7 +113,9 @@ const mockAssets={
   "bubblegum-source":fixtureAsset("bubblegum-source","BubbleGum Server source","repository","bubblegum",null,[["bubblegum-server","source_for"]],"verified"),
   "bubblegum-server":fixtureAsset("bubblegum-server","BubbleGum Minecraft server","service","bubblegum"),
   "pancake-source":fixtureAsset("pancake-source","Mr. Pancake repo","repository","pancake",null,[["pancake-web","source_for"]],"verified"),
-  "pancake-web":fixtureAsset("pancake-web","Mr. Pancake browser game","web_app","pancake")
+  "pancake-web":fixtureAsset("pancake-web","Mr. Pancake browser game","web_app","pancake"),
+  "boom-domain":{...fixtureAsset("boom-domain","boomautomatic.com","domain","boom-automatic","https://boomautomatic.com"),
+    summary:"Owner-reported domain ownership. DNS, hosting and runtime are unverified."}
 };
 function attachAssets(skillPath,...ids){
  const row=allEntries.find(entry=>entry.skill_path==="skills/"+skillPath+"/SKILL.md");
@@ -130,6 +139,7 @@ attachAssets("hammy-creative-studio","hammy-source","hammy-world");
 attachAssets("brittany-business-brain","brittany-source","brittany-shop");
 attachAssets("bubblegum-server-engineering","bubblegum-source","bubblegum-server");
 attachAssets("personal-test","pancake-source","pancake-web");
+attachAssets("boom-automatic","evo-source","boom-domain");
 
 
 async function mockSupabase(page) {
@@ -170,9 +180,10 @@ async function mockSupabase(page) {
     await page.getByLabel("Password").fill("browser-test-only");
     await page.getByRole("button", { name:"Enter EVO Brain", exact:true }).click();
     await page.locator(".evo-neural-svg").waitFor();
-    assert.equal(await page.locator("main.evo-root").getAttribute("data-evo-release"),"EVO-029","the private EVO entrypoint displays a testable release marker");
+    assert.equal(await page.locator("main.evo-root").getAttribute("data-evo-release"),"EVO-030","the private EVO entrypoint displays a testable release marker");
     assert.equal(await page.locator('a[href="/"]').count(),0,"EVO must not navigate back to Client Compass");
-    assert.match((await page.locator(".evo-context-strip").innerText()).replace(/\s+/g," "),/31 skills.*6 domains/,"compact status shows 31 skills and six domains");
+    assert.match((await page.locator(".evo-context-strip").innerText()).replace(/\s+/g," "),/32 skills.*7 domains/,"compact status counts the representative catalog and all seven domains");
+    assert.match(await page.locator("#evo-skill-inspector h3").innerText(),/7 worlds of knowledge/,"overview copy matches the seven domain choices");
     assert.equal(await page.locator(".evo-page-heading").count(),0,"redundant Knowledge Connected heading removed");
     assert.equal(await page.getByText("Knowledge, connected.").count(),0,"wasteful hero wording removed");
     const mapTop = await page.locator(".evo-atlas-workspace").boundingBox();
@@ -191,15 +202,60 @@ async function mockSupabase(page) {
     assert((await svg.evaluate(el=>el.getBoundingClientRect().width))>paneWidth,"zoom-in enlarges map for pan/reading");
     await page.getByRole("button",{name:"Fit map"}).click();
     assert.equal((await page.locator(".evo-zoom-controls output").innerText()).trim(),"100%","Fit returns to full-width view");
-    assert.equal(await page.locator(".evo-domain-card").count(),6,"six dedicated domain cards, not duplicate skill rows");
-    assert.equal(await page.locator(".evo-domain-node").count(),6,"atlas opens at six readable domains");
-    assert.equal(await page.locator(".evo-skill-node").count(),0,"all 31 labels are not crowded into overview");
+    assert.equal(await page.locator(".evo-domain-card").count(),7,"all seven domains have dedicated cards");
+    assert.equal(await page.locator(".evo-domain-node").count(),7,"atlas opens at seven readable domains");
+    assert.equal(await page.locator(".evo-skill-node").count(),0,"skill labels are not crowded into overview");
+    assert.equal(await mapPane.getAttribute("aria-label"),"EVO knowledge map with 7 domains");
+    assert.equal(await svg.getAttribute("aria-label"),"7 EVO knowledge domains");
+    const domainRects=await page.locator(".evo-domain-node").evaluateAll(nodes=>nodes.map(node=>{
+      const rect=node.querySelector("rect");
+      return {name:node.getAttribute("aria-label").split(",")[0],x:Number(rect.getAttribute("x")),y:Number(rect.getAttribute("y")),
+        w:Number(rect.getAttribute("width")),h:Number(rect.getAttribute("height"))};
+    }));
+    const originalDomainPositions={"Advantage Technologies":[158,135],"EVO Core":[490,116],"Application Development":[822,135],
+      "Hammy & The Strawberry":[158,448],"Brittany Myra":[490,470],"Personal & Family":[822,448]};
+    for(const rect of domainRects){
+      assert(rect.x>=0 && rect.y>=0 && rect.x+rect.w<=980 && rect.y+rect.h<=585,"domain stays inside the map: "+rect.name);
+      if(originalDomainPositions[rect.name])assert.deepEqual([rect.x+rect.w/2,rect.y+rect.h/2],originalDomainPositions[rect.name],"existing domain position is preserved: "+rect.name);
+    }
+    for(let i=0;i<domainRects.length;i++)for(let j=i+1;j<domainRects.length;j++){
+      const A=domainRects[i],B=domainRects[j];
+      assert(A.x+A.w+6<=B.x || B.x+B.w+6<=A.x || A.y+A.h+6<=B.y || B.y+B.h+6<=A.y,"overview domain cards do not overlap: "+A.name+" / "+B.name);
+    }
+    const boomCard=page.locator(".evo-domain-card").filter({has:page.getByRole("heading",{name:"Boom Automatic",exact:true})});
+    assert.equal(await boomCard.count(),1,"the new branch has a unique library card");
+    assert.match(await boomCard.innerText(),/AI Builds & Training/);
+    const boomNode=page.getByRole("button",{name:"Boom Automatic, 1 capabilities",exact:true});
+    await boomNode.focus();
+    await boomNode.press("Enter");
+    assert.equal(await page.locator(".evo-skill-card").count(),1,"keyboard activation isolates the Boom Automatic branch");
+    assert.equal(await page.locator(".evo-neural-heading h2").innerText(),"Boom Automatic");
+    await page.getByRole("button",{name:"Inspect AI Builds & Training",exact:true}).click();
+    const boomInspector=await page.locator("#evo-skill-inspector").innerText();
+    assert.match(boomInspector,/Beginner account setup/);
+    assert.match(boomInspector,/Keep learner progress separate from reusable lessons/);
+    assert.match(boomInspector,/Domain ownership does not verify deployment/);
+    assert.equal(await page.locator("#evo-skill-inspector .evo-source").getAttribute("href"),"https://github.com/SiminanRoll/captains_log/blob/main/skills/boom-automatic/SKILL.md");
+    await page.getByRole("searchbox",{name:"Search skills"}).fill("AI Builds & Training");
+    assert.equal(await page.locator(".evo-skill-card").count(),1,"the new profile is discoverable by its label");
+    await page.locator(".evo-skill-card").click();
+    assert.equal(await page.locator(".evo-neural-heading h2").innerText(),"Boom Automatic");
+    await page.locator(".evo-neural-legend").getByRole("button",{name:/All domains/}).click();
     assert.equal(await page.locator(".evo-hero").count(),0,"no giant introductory hero");
     // Systems architecture must show REAL named project assets, not skill categories or anonymous counts.
     assert.equal(await page.locator(".evo-system-svg").count(),0,"systems graph remains owner-auth only");
     await page.locator(".evo-explorer-tabs").getByRole("button",{name:/Systems map/}).click();
     await page.locator(".evo-system-svg").waitFor();
-    assert.equal(await page.locator(".evo-project-node").count(),10,"ten actual project nodes rather than six skill domains");
+    assert.equal(await page.locator(".evo-project-node").count(),11,"systems discover the added project independently of skill-domain layout");
+    assert.deepEqual(await page.locator(".evo-project-node").evaluateAll(nodes=>nodes.map(node=>node.getAttribute("aria-label"))),
+      ["EVO Brain & Skills","Client Compass","Captain's Log","Content Machine","Advantage Technologies","Service Area Checker",
+        "Hammy & the Strawberry","Brittany Myra","BubbleGum Server","Mr. Pancake","Boom Automatic"].map(name=>"Open project "+name),
+      "the existing ten project positions retain their order and Boom is appended");
+    await page.getByRole("button",{name:"Open project Boom Automatic",exact:true}).click();
+    assert.equal(await page.locator(".evo-asset-topology-node").count(),1,"Boom currently records only its documented domain, with no invented app or backend");
+    await page.getByRole("button",{name:"Inspect system boomautomatic.com",exact:true}).click();
+    assert.match(await page.locator("#evo-asset-inspector").innerText(),/DNS, hosting and runtime are unverified/);
+    await page.getByRole("button",{name:"All projects"}).click();
     assert.equal(await page.locator(".evo-system-kind-node").count(),0,"generic asset type nodes no longer hide real systems");
     assert.match(await page.locator(".evo-project-node[aria-label='Open project Hammy & the Strawberry']").textContent(),/Hammy GitHub repo/);
     assert.match(await page.locator(".evo-project-node[aria-label='Open project Hammy & the Strawberry']").textContent(),/Hammy public website/);
@@ -276,11 +332,11 @@ async function mockSupabase(page) {
     // Search is global and matches structured knowledge, not just old display titles.
     await page.getByRole("searchbox",{name:"Search skills"}).fill("Technical response review");
     assert.equal(await page.locator(".evo-skill-card").count(),1,"global capability search narrows skill cards");
-    assert.equal(await page.locator(".evo-domain-node").count(),6,"search returns to all-domain atlas");
+    assert.equal(await page.locator(".evo-domain-node").count(),7,"search returns to all-domain atlas");
     await page.locator(".evo-skill-card").first().click();
     assert.match(await page.locator("#evo-skill-inspector").innerText(),/Social Engagement/);
     await page.locator(".evo-neural-legend").getByRole("button",{name:/All domains/}).click();
-    assert.equal(await page.locator(".evo-domain-card").count(),6,"all-domains reset restores overview");
+    assert.equal(await page.locator(".evo-domain-card").count(),7,"all-domains reset restores overview");
 
     // Users can switch domains without losing privacy or cross-tenant boundaries.
     await page.locator(".evo-neural-legend").getByRole("button",{name:/Hammy/}).click();
@@ -303,9 +359,10 @@ async function mockSupabase(page) {
     await page.getByRole("searchbox",{name:"Search skills"}).fill("nonexistent");
     assert.match(await page.locator(".evo-empty").innerText(),/No matching capabilities/);
     await page.getByRole("button",{name:"Clear filters"}).click();
-    assert.equal(await page.locator(".evo-domain-card").count(),6);
+    assert.equal(await page.locator(".evo-domain-card").count(),7);
 
     fs.mkdirSync(path.resolve(__dirname,"../artifacts/evo-brain"),{recursive:true});
+    await page.evaluate(()=>window.scrollTo({top:0,left:0,behavior:"instant"}));
     await page.screenshot({path:path.resolve(__dirname,"../artifacts/evo-brain/desktop.png"),fullPage:true});
     await page.getByRole("button",{name:"Sign out"}).click();
     await page.getByRole("button",{name:"Enter EVO Brain"}).waitFor();
@@ -332,6 +389,13 @@ async function mockSupabase(page) {
     assert(mobileFit<=mobilePane+2,"fit view must not require horizontal scrolling");
     await mobile.getByRole("button",{name:"Zoom in"}).click();
     assert((await mobile.locator(".evo-neural-svg").evaluate(el=>el.getBoundingClientRect().width))>mobileFit,"mobile zoom in works");
+    await mobile.locator(".evo-domain-card").filter({has:mobile.getByRole("heading",{name:"Boom Automatic",exact:true})}).click();
+    assert.equal(await mobile.locator(".evo-skill-card").count(),1,"Boom Automatic can be opened from the mobile library");
+    await mobile.locator(".evo-skill-card").click();
+    assert.match(await mobile.locator("#evo-skill-inspector").innerText(),/AI Builds & Training/);
+    assert(await mobile.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)<=2,"the Boom skill view remains inside the mobile page");
+    await mobile.evaluate(()=>window.scrollTo({top:0,left:0,behavior:"instant"}));
+    await mobile.screenshot({path:path.resolve(__dirname,"../artifacts/evo-brain/boom-mobile.png"),fullPage:true});
     await mobile.locator(".evo-neural-legend").getByRole("button",{name:/Advantage/}).click();
     assert.equal(await mobile.locator(".evo-skill-node").count(),12);
     await mobile.locator(".evo-skill-card").filter({hasText:"Social Engagement"}).first().click();
@@ -342,9 +406,10 @@ async function mockSupabase(page) {
     assert.equal((await mobile.locator(".evo-zoom-controls output").innerText()).trim(),"100%","mobile system overview can fit");
     const systemsOverflow=await mobile.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
     assert(systemsOverflow<=2,"mobile systems view must not overflow page width");
+    await mobile.evaluate(()=>window.scrollTo({top:0,left:0,behavior:"instant"}));
     await mobile.screenshot({path:path.resolve(__dirname,"../artifacts/evo-brain/mobile.png"),fullPage:true});
     assert.deepEqual(errors,[],"no browser JS exceptions");
-    console.log("PASS: ten real projects, named Hammy repo/website/domain/Studio/DB, 8 asset types, directed connections, cross-project links, fit/zoom, owner-only auth and mobile");
+    console.log("PASS: seven domains, Boom keyboard/search/mobile navigation, preserved map positions, eleven projects, documented-only Boom domain, named systems, fit/zoom, fixture-auth and mobile");
   } finally {
     if(browser) await browser.close();
     server.close();
