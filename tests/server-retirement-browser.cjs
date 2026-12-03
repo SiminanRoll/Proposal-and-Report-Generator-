@@ -147,7 +147,7 @@ async function verify() {
     await page.getByText(/review support, replacement timing/).waitFor();
     await page.getByRole("radio", { name: "Revisit later" }).check();
     await page.getByText(/check back when the timing works/).waitFor();
-    await page.getByRole("radio", { name: "Explore the cloud" }).check();
+    await page.getByRole("radio", { name: "Plan to retire server", exact: true }).check();
     assert.equal(await page.getByRole("heading", { name: "Migration plan requested" }).count(), 0);
     await page.getByRole("button", { name: "Request a migration plan" }).click();
     await pageHeading(page, "Migration plan requested");

@@ -100,7 +100,7 @@ test("worksheet and PDF preserve client-entered answers across opt-out and a JSO
   assert.equal(pdf.serverRetirementPdfPages(off, footer), "");
   assert.deepEqual(model.retirementReview(off), review);
   const html = pdf.serverRetirementPdfPages({ ...off, includeServerRetirement: true }, footer);
-  for (const value of ["Local &lt;scanner&gt;", "Vendor A &amp; B", "Explore the cloud", "Office manager", "Next Tuesday", "$25/user/month, quoted", "Destination confirmed", "A &amp; B"]) assert.ok(html.includes(value));
+  for (const value of ["Local &lt;scanner&gt;", "Vendor A &amp; B", "Plan to retire server", "Office manager", "Next Tuesday", "$25/user/month, quoted", "Destination confirmed", "A &amp; B"]) assert.ok(html.includes(value));
   assert.doesNotMatch(html, /<scanner>|archive|Questions for Engineering/i);
   assert.ok(model.retirementHandoff("Example", review).includes("Verify <archive>"));
 });
