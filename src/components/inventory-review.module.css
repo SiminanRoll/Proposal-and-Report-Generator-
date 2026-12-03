@@ -35,3 +35,30 @@
   :global(.presentation-overlay) .tableWrap.tableWrap { overflow-x: auto !important; }
   .tableWrap.tableWrap :global(.presentation-device-table) { min-width: 1000px !important; }
 }
+
+/* The inventory-only presentation uses the full window for reviewing equipment. */
+.reportShell:global(.presentation-shell) { grid-template-rows: auto minmax(0, 1fr) !important; }
+.reportShell :global(.presentation-topbar) { min-height: 54px; height: auto; padding-block: 7px; }
+.reportShell :global(.presentation-stage) { display: block; padding: 14px clamp(14px, 3vw, 48px) 24px; }
+.reportShell :global(.presentation-slide-motion) { display: block; overflow: visible !important; }
+.reportShell :global(.presentation-section-layout) { margin-inline: auto; }
+.reportShell :global(.presentation-section-heading) { margin-bottom: 10px; }
+.reportShell :global(.presentation-section-heading h2) { margin: 3px 0 5px; font-size: clamp(22px, 2.4vw, 36px); line-height: 1.1; }
+.reportShell :global(.presentation-section-heading p) { max-width: none; margin: 0; font-size: 14px; line-height: 1.35; }
+.reportShell :global(.hardware-summary-ribbon) { margin-bottom: 8px; gap: 6px; }
+.reportShell :global(.hardware-summary-ribbon) button { min-height: 42px; padding: 6px 12px; align-items: center; border-radius: 10px; }
+.reportShell :global(.hardware-summary-ribbon) strong { font-size: 23px; line-height: 1; }
+.reportShell :global(.inventory-health-panels) { gap: 6px; margin-bottom: 8px; }
+.reportShell :global(.inventory-health-panels) button { padding: 7px 10px; border-radius: 10px; gap: 8px; }
+.reportShell :global(.inventory-health-panels) button > div:first-child > strong { font-size: 14px; }
+.reportShell :global(.inventory-health-panels) button > div:first-child > small { display: none; }
+.reportShell :global(.os-support-metrics) span, .reportShell :global(.storage-attention-metrics) span { min-width: 0; padding: 3px 7px; border-radius: 6px; }
+.reportShell :global(.os-support-metrics) b, .reportShell :global(.storage-attention-metrics) b { font-size: 14px; }
+.reportShell .reviewTools { margin: 8px 0 6px; }
+.reportShell .tableWrap :global(.presentation-device-table) td { font-size: 11px !important; }
+.reportShell .tableWrap :global(.presentation-device-table) td small { font-size: 9px !important; }
+.reportShell .tableWrap :global(.presentation-device-table) th { font-size: 9px !important; }
+@media (max-width: 650px) {
+  .reportShell :global(.hardware-summary-ribbon) button { padding: 6px; gap: 4px; }
+  .reportShell :global(.hardware-summary-ribbon) strong { font-size: 18px; }
+}

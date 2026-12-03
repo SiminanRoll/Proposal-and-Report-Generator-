@@ -44,6 +44,11 @@ async function verify() {
     const filters = page.getByRole("group", { name: "Filter inventory review marks" });
     assert.equal(await page.locator(".presentation-progress-nav").count(), 0);
     assert.equal(await page.getByRole("button", { name: "Next", exact: true }).count(), 0);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const openingRows = await rows.evaluateAll(list => list.slice(0, 2).map(row => row.getBoundingClientRect().bottom));
+    assert.ok(openingRows.length === 2 && openingRows.every(bottom => bottom <= 720), "the first two devices are readable when the report opens on a laptop");
+    await page.screenshot({ path: path.join(output, "inventory-review-laptop.png") });
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await mark("DEMO-IMAGING").selectOption("retire");
     await mark("DEMO-SPARE").selectOption("remove");
     await rows.locator("td").first().waitFor();
