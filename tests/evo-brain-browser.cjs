@@ -362,6 +362,7 @@ async function mockSupabase(page) {
     assert.equal(await page.locator(".evo-domain-card").count(),7);
 
     fs.mkdirSync(path.resolve(__dirname,"../artifacts/evo-brain"),{recursive:true});
+    await page.evaluate(()=>window.scrollTo({top:0,left:0,behavior:"instant"}));
     await page.screenshot({path:path.resolve(__dirname,"../artifacts/evo-brain/desktop.png"),fullPage:true});
     await page.getByRole("button",{name:"Sign out"}).click();
     await page.getByRole("button",{name:"Enter EVO Brain"}).waitFor();
@@ -393,6 +394,7 @@ async function mockSupabase(page) {
     await mobile.locator(".evo-skill-card").click();
     assert.match(await mobile.locator("#evo-skill-inspector").innerText(),/AI Builds & Training/);
     assert(await mobile.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)<=2,"the Boom skill view remains inside the mobile page");
+    await mobile.evaluate(()=>window.scrollTo({top:0,left:0,behavior:"instant"}));
     await mobile.screenshot({path:path.resolve(__dirname,"../artifacts/evo-brain/boom-mobile.png"),fullPage:true});
     await mobile.locator(".evo-neural-legend").getByRole("button",{name:/Advantage/}).click();
     assert.equal(await mobile.locator(".evo-skill-node").count(),12);
@@ -404,6 +406,7 @@ async function mockSupabase(page) {
     assert.equal((await mobile.locator(".evo-zoom-controls output").innerText()).trim(),"100%","mobile system overview can fit");
     const systemsOverflow=await mobile.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
     assert(systemsOverflow<=2,"mobile systems view must not overflow page width");
+    await mobile.evaluate(()=>window.scrollTo({top:0,left:0,behavior:"instant"}));
     await mobile.screenshot({path:path.resolve(__dirname,"../artifacts/evo-brain/mobile.png"),fullPage:true});
     assert.deepEqual(errors,[],"no browser JS exceptions");
     console.log("PASS: seven domains, Boom keyboard/search/mobile navigation, preserved map positions, eleven projects, documented-only Boom domain, named systems, fit/zoom, fixture-auth and mobile");
