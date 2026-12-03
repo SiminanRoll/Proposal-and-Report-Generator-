@@ -1,9 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 import { transpileTestModule } from "./test-transpile-helper.mjs";
 
-const renderer = await transpileTestModule("../src/lib/outcomes/client-inventory-pdf.ts", import.meta.url);
+const replacements = {};
+for (const name of ["consultant-contacts", "inventory-review"]) {
+  const { file } = await transpileTestModule("../src/lib/outcomes/" + name + ".ts", import.meta.url, { returnFile: true });
+  replacements[JSON.stringify("./" + name)] = JSON.stringify(pathToFileURL(file).href);
+}
+const renderer = await transpileTestModule("../src/lib/outcomes/client-inventory-pdf.ts", import.meta.url, { replacements });
 const exportHtml = fs.readFileSync(new URL("../src/lib/outcomes/export-html.ts", import.meta.url), "utf8");
 function item(index, overrides = {}) {
   return {
@@ -92,7 +98,35 @@ test("standalone equipment PDF retains decisions, client identity and every devi
   assert.equal((html.match(/data-inventory-device="true"/g) || []).length, 3);
   assert.match(html, /data-review="retire"/);
   assert.match(html, /data-review="remove"/);
-  assert.match(html, /1<\/strong>To retire/);
-  assert.match(html, /1<\/strong>To remove/);
-  assert.doesNotMatch(html, /Technology Health Review|Plan \/ review<\/span>/);
+  assert.match(html, /To retire \(1\) · To remove \(1\)/);
+  assert.doesNotMatch(html, /Technology Health Review|Plan \/ review<\/span>|Lifecycle concerns/);
+  assert.match(html, /plan for new computers/);
+  assert.match(html, /Patric Beckman/);
+  assert.match(html, /data-pdf-link="mailto:patric.beckman@adv-tech.com"/);
+});
+
+test("standalone pages share the live age bands and flag only recorded lifecycle concerns", () => {
+  const rows = Array.from({ length: 28 }, (_, i) => item(i + 1, { ageBand: "current", graphics: "Intel UHD Graphics 630", lastCheckIn: "2026-10-20" }));
+  Object.assign(rows[0], { ageBand: "overdue", warrantyState: "out-of-warranty", concerns: ["Replacement age", "Out of warranty"] });
+  Object.assign(rows[1], { ageBand: "due-soon", warrantyState: "ending-soon", concerns: ["Approaching replacement age"] });
+  Object.assign(rows[2], { ageBand: "unknown" });
+  Object.assign(rows[3], { ageBand: undefined, deviceType: "Virtual server" });
+  const html = renderer.clientInventoryPdfPages(rows, footer, { client: "Example office" });
+  const pages = html.split("</section>").filter(Boolean);
+  assert.ok(pages.length > 1);
+  for (const [key, value] of Object.entries({ all: 28, current: 24, "due-soon": 1, overdue: 1, unknown: 1 })) {
+    assert.ok(pages[0].includes('<div data-age="' + key + '"><strong>' + value + '</strong>'));
+  }
+  assert.match(pages[0], /1 device has reached replacement age/);
+  assert.match(pages[0], /1 device is approaching replacement age/);
+  assert.match(pages[0], /Verify the age of 1 device/);
+  assert.match(pages[0], /1 device is out of warranty/);
+  assert.match(pages[0], /Warranty coverage is ending soon for 1 device/);
+  assert.match(pages[0], /Last check-in 2026-10-20/);
+  assert.match(pages[0], /2 years · Replace now/);
+  assert.match(pages[0], /2 years · Verify age/);
+  assert.equal((html.match(/<h2>Inventory Report<\/h2>/g) ?? []).length, pages.length);
+  assert.equal((html.match(/class="pdf-inventory-contact"/g) ?? []).length, 1);
+  assert.match(pages.at(-1), /plan for new computers/);
+  for (const row of rows) assert.equal(html.split("<strong>" + row.name + "</strong>").length, 2);
 });

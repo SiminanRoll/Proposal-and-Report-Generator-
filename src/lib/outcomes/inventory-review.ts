@@ -4,6 +4,26 @@ import type { ClientReportDevice } from "./client-report-data-core";
 export type InventoryReviewState = "keep" | "retire" | "remove";
 export const INVENTORY_REVIEW_LABELS = { keep: "In inventory", retire: "To retire", remove: "To remove" } as const;
 
+export const INVENTORY_AGE_OPTIONS = [
+  { key: "all", label: "All devices" },
+  { key: "current", label: "Current" },
+  { key: "due-soon", label: "Plan soon" },
+  { key: "overdue", label: "Replace now" },
+  { key: "unknown", label: "Verify age" },
+] as const;
+export type InventoryAgeBand = ClientReportDevice["lifecycleStatus"];
+
+export function inventoryAgeBand(device: ClientReportDevice): InventoryAgeBand | undefined {
+  return device.type === "workstation" || device.type === "server" || device.type === "backup-server"
+    ? device.lifecycleStatus : undefined;
+}
+
+export function inventoryAgeCounts(bands: (InventoryAgeBand | undefined)[]) {
+  const counts = { all: bands.length, current: 0, "due-soon": 0, overdue: 0, unknown: 0 };
+  for (const band of bands) if (band) counts[band]++;
+  return counts;
+}
+
 export function inventoryReviewKey(device: ClientReportDevice): string {
   if (device.sourceDeviceId) return "id:" + device.sourceDeviceId;
   const normalize = (value: string) => (value || "").trim().toLowerCase();

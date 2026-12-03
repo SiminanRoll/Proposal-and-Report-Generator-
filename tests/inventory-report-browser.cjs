@@ -14,6 +14,40 @@ const csv = [
   "DEMO-SPARE,Workstation,HP,ProDesk,SYN-SPARE,Windows 11 Pro,2,Office,Office",
 ].join("\n");
 
+async function downloadInventory(page, filename) {
+  await page.evaluate(() => {
+    delete window.inventoryPdfProof;
+    const capture = () => {
+      for (const frame of document.querySelectorAll('iframe[aria-hidden="true"]')) {
+        if (frame.contentDocument?.querySelector(".pdf-full-inventory-page")) {
+          window.inventoryPdfProof = frame.contentDocument.documentElement.outerHTML;
+          observer.disconnect();
+          document.removeEventListener("load", capture, true);
+        }
+      }
+    };
+    const observer = new MutationObserver(capture);
+    observer.observe(document.body, { childList: true });
+    document.addEventListener("load", capture, true);
+  });
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PDF", exact: true }).click()]);
+  await file.saveAs(path.join(output, filename));
+  const bytes = await fs.readFile(path.join(output, filename));
+  assert.equal(bytes.toString("ascii", 0, 5), "%PDF-");
+
+  return { bytes: bytes.toString("latin1"), html: await page.evaluate(() => window.inventoryPdfProof) };
+}
+
+async function checkCenteredHeading(page, width, height) {
+  await page.setViewportSize({ width, height });
+  const report = page.getByRole("heading", { name: "Inventory Report", exact: true });
+  const offset = await report.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return Math.abs((rect.left + rect.right) / 2 - window.innerWidth / 2);
+  });
+  assert.ok(offset < 2, "report heading should be centered at " + width + "px, offset " + offset);
+}
+
 async function verify() {
   await fs.mkdir(output, { recursive: true });
   const browser = await chromium.launch();
@@ -41,10 +75,19 @@ async function verify() {
     const url = page.url();
     const id = new URL(url).searchParams.get("id");
     const mark = name => page.getByRole("combobox", { name: new RegExp("Review action for " + name) });
-    const filters = page.getByRole("group", { name: "Filter inventory review marks" });
+    const reviewFilter = page.getByRole("combobox", { name: /^Review status/ });
+    const ageFilters = page.getByRole("group", { name: "Filter equipment by age" });
+    const healthFilter = page.getByRole("combobox", { name: /^Health checks/ });
+    assert.equal(await page.locator(".presentation-section-heading,.hardware-summary-ribbon,.inventory-health-panels").count(), 0);
+    assert.equal(await ageFilters.getByRole("button").count(), 5);
+    const liveCounts = await ageFilters.getByRole("button").evaluateAll(buttons =>
+      buttons.map(button => [button.dataset.age, button.querySelector("strong").textContent]));
+    await checkCenteredHeading(page, 1920, 1080);
+    const cellWidths = await ageFilters.getByRole("button").evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().width));
+    assert.ok(Math.max(...cellWidths) - Math.min(...cellWidths) < 1);
+    await checkCenteredHeading(page, 1280, 720);
     assert.equal(await page.locator(".presentation-progress-nav").count(), 0);
     assert.equal(await page.getByRole("button", { name: "Next", exact: true }).count(), 0);
-    await page.setViewportSize({ width: 1280, height: 720 });
     const openingRows = await rows.evaluateAll(list => list.slice(0, 2).map(row => row.getBoundingClientRect().bottom));
     assert.ok(openingRows.length === 2 && openingRows.every(bottom => bottom <= 720), "the first two devices are readable when the report opens on a laptop");
     await page.screenshot({ path: path.join(output, "inventory-review-laptop.png") });
@@ -56,10 +99,19 @@ async function verify() {
     const colors = await rows.evaluateAll(list => Object.fromEntries(list.map(row => [row.dataset.review, getComputedStyle(row.cells[0]).backgroundColor])));
     assert.notEqual(colors.retire, colors.keep);
     await page.screenshot({ path: path.join(output, "inventory-review.png") });
-    await filters.getByRole("button", { name: /To retire/ }).click();
+    const dropdownSizes = await rows.getByRole("combobox").evaluateAll(selects =>
+      selects.map(select => [select.offsetWidth, select.offsetHeight, getComputedStyle(select).borderRadius]));
+    assert.ok(dropdownSizes.every(size => JSON.stringify(size) === JSON.stringify(dropdownSizes[0])));
+    await reviewFilter.selectOption("retire");
     assert.equal(await rows.count(), 1);
     assert.equal(await mark("DEMO-IMAGING").inputValue(), "retire");
-    await filters.getByRole("button", { name: /All devices/ }).click();
+    await ageFilters.getByRole("button", { name: /Replace now/ }).click();
+    await healthFilter.selectOption("os");
+    assert.equal(await rows.count(), 1);
+    await ageFilters.getByRole("button", { name: /Current/ }).click();
+    assert.equal(await rows.getByRole("combobox").count(), 0);
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    assert.equal(await rows.count(), 3);
     await page.getByRole("searchbox").fill("Front");
     assert.equal(await rows.count(), 1);
     await page.getByRole("searchbox").fill("");
@@ -67,33 +119,16 @@ async function verify() {
     await mark("DEMO-IMAGING").waitFor();
     assert.equal(await mark("DEMO-IMAGING").inputValue(), "retire");
     assert.equal(await mark("DEMO-SPARE").inputValue(), "remove");
-    await page.setViewportSize({ width: 390, height: 844 });
+    await checkCenteredHeading(page, 390, 844);
     const fits = await page.locator(".presentation-device-table-wrap").evaluate(el =>
       document.documentElement.scrollWidth <= innerWidth + 2 && el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX === "auto");
     assert.ok(fits, "the device table scrolls within a narrow viewport");
     await page.screenshot({ path: path.join(output, "inventory-review-mobile.png") });
     await page.setViewportSize({ width: 1440, height: 1000 });
-    // Capture the same HTML the download renders. The PDF editor is reserved for full THRs.
-    await page.evaluate(() => {
-      const capture = () => {
-        for (const frame of document.querySelectorAll('iframe[aria-hidden="true"]')) {
-          if (frame.contentDocument?.querySelector(".pdf-full-inventory-page")) {
-            window.inventoryPdfProof = frame.contentDocument.documentElement.outerHTML;
-            observer.disconnect();
-            document.removeEventListener("load", capture, true);
-          }
-        }
-      };
-      const observer = new MutationObserver(capture);
-      observer.observe(document.body, { childList: true });
-      document.addEventListener("load", capture, true);
-    });
-    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PDF", exact: true }).click()]);
-    await file.saveAs(path.join(output, "standalone-inventory.pdf"));
-    const bytes = await fs.readFile(path.join(output, "standalone-inventory.pdf"));
-    assert.equal(bytes.toString("ascii", 0, 5), "%PDF-");
-    assert.equal((bytes.toString("latin1").match(/\/Type \/Page\b/g) || []).length, 1);
-    const exported = await page.evaluate(() => window.inventoryPdfProof);
+    const { bytes, html: exported } = await downloadInventory(page, "standalone-inventory.pdf");
+    assert.equal((bytes.match(/\/Type \/Page\b/g) || []).length, 1);
+    assert.match(bytes, /\/Subtype \/Link/);
+    assert.match(bytes, /mailto:patric\.beckman@adv-tech\.com/);
     assert.ok(exported, "captured the printed inventory document");
     const preview = await browser.newPage({ viewport: { width: 850, height: 1100 } });
     await preview.setContent(exported);
@@ -102,6 +137,11 @@ async function verify() {
     assert.equal(await preview.locator("[data-inventory-device]").count(), 3);
     assert.equal(await preview.locator('tr[data-review="retire"]').count(), 1);
     assert.equal(await preview.locator('tr[data-review="remove"]').count(), 1);
+    const printedCounts = await preview.locator(".pdf-inventory-ages [data-age]").evaluateAll(cells =>
+      cells.map(cell => [cell.dataset.age, cell.querySelector("strong").textContent]));
+    assert.deepEqual(printedCounts, liveCounts);
+    assert.match(await preview.locator(".pdf-inventory-notes").innerText(), /1 device has reached replacement age/);
+    assert.equal(await preview.getByRole("link", { name: "patric.beckman@adv-tech.com" }).getAttribute("href"), "mailto:patric.beckman@adv-tech.com");
     await preview.locator(".pdf-full-inventory-page").screenshot({ path: path.join(output, "inventory-pdf.png") });
     await preview.close();
     await page.goto(url);
@@ -148,6 +188,32 @@ async function verify() {
     await mark("DEMO-COMPASS").selectOption("retire");
     await page.reload();
     assert.equal(await mark("DEMO-COMPASS").inputValue(), "retire");
+    await page.goto(origin + "/create/?type=inventory-report");
+    await page.getByLabel("Inventory source").selectOption("upload");
+    await page.getByLabel("Client name", { exact: true }).fill("Multi-page planning example");
+    const header = csv.split("\n")[0];
+    const many = [header, ...Array.from({ length: 28 }, (_, i) =>
+      ["DEMO-ROOM-" + i, "Workstation", "Dell", "OptiPlex 7480 All-in-One", "SYN-ROOM-" + i, "Windows 11 Pro", [2, 4, 9][i % 3], "Main office", "Office"].join(",")
+    )].join("\n");
+    await page.getByLabel("Device spreadsheet or ScalePad PDF").setInputFiles({ name: "planning.csv", mimeType: "text/csv", buffer: Buffer.from(many) });
+    await page.getByRole("button", { name: "Open inventory" }).click();
+    await mark("DEMO-ROOM-0").waitFor();
+    const largeReport = await downloadInventory(page, "multi-page-inventory.pdf");
+    const print = await browser.newPage({ viewport: { width: 816, height: 1056 } });
+    await print.setContent(largeReport.html);
+    await print.emulateMedia({ media: "print" });
+    const sheets = print.locator(".pdf-full-inventory-page");
+    const sheetCount = await sheets.count();
+    assert.ok(sheetCount > 1);
+    assert.equal((largeReport.bytes.match(/\/Type \/Page\b/g) || []).length, sheetCount);
+    assert.equal(await print.locator("[data-inventory-device]").count(), 28);
+    const layouts = await sheets.evaluateAll(pages => pages.map(p => {
+      const bottom = (p.querySelector(".pdf-inventory-contact") || p.querySelector("table")).getBoundingClientRect().bottom;
+      return { bottom, footer: p.querySelector(".pdf-page-footer").getBoundingClientRect().top, height: p.getBoundingClientRect().height };
+    }));
+    assert.ok(layouts.every(p => p.bottom <= p.footer + 1), "table and contact should clear every footer: " + JSON.stringify(layouts));
+    assert.equal(await sheets.last().locator(".pdf-inventory-contact").count(), 1);
+    await print.close();
     assert.deepEqual(errors, []);
     console.log("Verified inventory-only creation, filtering, review marks, persistence, mobile layout, PDF and independent saved-THR imports.");
   } catch (error) {

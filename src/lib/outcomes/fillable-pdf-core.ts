@@ -164,6 +164,7 @@ function pdfString(value: string): string {
 function safePdfLinkUrl(value: string): string | undefined {
   try {
     const url = new URL(value);
+    if (/^mailto:[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(value)) return url.href;
     return url.protocol === "https:" || url.protocol === "http:" ? url.href : undefined;
   } catch {
     return undefined;

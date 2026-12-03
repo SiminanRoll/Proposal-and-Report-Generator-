@@ -2,7 +2,7 @@ import type { Project } from "@/lib/projects/types";
 import { agreementBreakdownPdfPages } from "./agreement-breakdown-pdf";
 import { SERVER_RETIREMENT_PDF_CSS, engineeringBriefPages, serverRetirementPdfPages } from "../server-retirement/pdf";
 import { includeServerRetirement } from "../server-retirement/review";
-import { inventoryReviewState } from "./inventory-review";
+import { inventoryAgeBand, inventoryReviewState } from "./inventory-review";
 import { INVENTORY_PDF_CSS, clientInventoryPdfPages, type ClientInventoryPdfRow } from "./client-inventory-pdf";
 import { compactCpuModel, compactRam } from "./hardware-specs";
 import { categoryLabel } from "./builder";
@@ -276,6 +276,10 @@ function inventoryPdfRows(project: Project, devices: ReturnType<typeof lifecycle
       warranty: warrantyStatusLabel(warrantyState),
       status, tone, concerns,
       reviewState: inventoryReviewState(project, device),
+      ageBand: inventoryAgeBand(device),
+      warrantyState: physical ? warrantyState : undefined,
+      lastCheckIn: device.lastCheckIn || "",
+      graphics: device.graphics && !/^(not reported|not included in source export|unknown)$/i.test(device.graphics.trim()) ? graphicsSummary(device.graphics) : "",
     };
   });
 }

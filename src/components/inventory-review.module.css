@@ -8,8 +8,6 @@
 .start input, .start select { width: 100%; min-width: 0; background: #f5f9fc; color: #153651; }
 .start button { justify-self: start; }
 .start [role="alert"] { margin: 0; color: #943b25; }
-.reportTitle { color: #f1f8ff; font-size: clamp(15px,1.8vw,22px); line-height: 1.2; }
-.reportTitle span { display: block; color: #b2cfdf; font-weight: 500; font-size: .78em; overflow-wrap: anywhere; }
 .reviewTools { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin: 16px 0 10px; }
 .search { display: grid; gap: 4px; color: #c5daeb; font-weight: 650; font-size: .8rem; }
 .search input { min-width: 235px; border: 1px solid #54738b; background: #102b43; color: white; padding: 8px 12px; border-radius: 8px; }
@@ -23,42 +21,75 @@
 .tableWrap tr[data-review="retire"] td > :not(.mark), .tableWrap tr[data-review="remove"] td > :not(.mark) { filter: grayscale(1); color: #46515c; }
 .tableWrap tr[data-review="retire"] td:first-child { box-shadow: inset 4px 0 #906122; }
 .tableWrap tr[data-review="remove"] td:first-child { box-shadow: inset 4px 0 #845261; }
-.mark { display: inline-flex; position: relative; align-items: center; margin: 6px 0 1px; border: 1px solid #82a6ab; border-radius: 16px; color: #18545a; background: #e3f5f0; white-space: nowrap; }
-.mark[data-state="retire"] { color: #63400d; border-color: #b69a65; background: #fff2d9; }
-.mark[data-state="remove"] { color: #643b48; border-color: #b497a0; background: #f8eff1; }
-.mark > span { position: absolute; pointer-events: none; left: 9px; font-size: 14px; font-weight: 800; }
-.tableWrap .mark select { appearance: auto; font: inherit; font-size: 12px; font-weight: 700; width: auto; max-width: 100%; min-height: 29px; margin: 0; padding: 3px 5px 3px 26px; color: inherit; background: transparent; border: 0; border-radius: inherit; cursor: pointer; }
-.mark select option { background: white; color: #16354c; }
-.mark:focus-within, .filters button:focus-visible, .search input:focus-visible { outline: 2px solid #32a99a; outline-offset: 2px; }
-@media (max-width: 650px) { .reviewTools { align-items: stretch; } .search { width: 100%; } .search input { min-width: 0; } .reportTitle { max-width: 42vw; font-size: 14px; } }
+.mark { display: inline-flex; position: relative; vertical-align: middle; width: 116px; height: 30px; margin-top: 6px; border: 1px solid #b5c9cc; border-radius: 6px; color: #264c52; background: #edf5f4; }
+.mark[data-state="retire"] { color: #70470a; border-color: #ccae78; background: #fbf2dd; }
+.mark[data-state="remove"] { color: #703d50; border-color: #c6a8b2; background: #f6ecf0; }
+.mark::before { content: ""; position: absolute; top: 50%; left: 9px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; transform: translateY(-50%); pointer-events: none; }
+.mark::after, .toolSelect::after { content: ""; position: absolute; right: 10px; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-65%) rotate(45deg); pointer-events: none; }
+.mark::after { top: 50%; }
+.tableWrap .mark select { appearance: none; box-sizing: border-box; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0 22px 0 21px; font-family: inherit; font-size: 12px; font-weight: 650; line-height: 1.2; color: inherit; background: transparent; border: 0; border-radius: inherit; cursor: pointer; }
+.mark select option, .toolSelect option { color: #17394a; background: white; }
+.mark:focus-within, .filters button:focus-visible, .search input:focus-visible, .toolSelect select:focus-visible, .ageStrip button:focus-visible, .resultCount button:focus-visible { outline: 2px solid #56cbbb; outline-offset: 2px; }
+@media (max-width: 650px) { .reviewTools { align-items: stretch; } .search { width: 100%; } .search input { min-width: 0; } }
 @media (max-width: 1050px) {
   :global(.presentation-overlay) .tableWrap.tableWrap { overflow-x: auto !important; }
   .tableWrap.tableWrap :global(.presentation-device-table) { min-width: 1000px !important; }
 }
 
-/* The inventory-only presentation uses the full window for reviewing equipment. */
+/* Standalone report masthead and controls. */
 .reportShell:global(.presentation-shell) { grid-template-rows: auto minmax(0, 1fr) !important; }
-.reportShell :global(.presentation-topbar) { min-height: 54px; height: auto; padding-block: 7px; }
-.reportShell :global(.presentation-stage) { display: block; padding: 14px clamp(14px, 3vw, 48px) 24px; }
+.reportShell :global(.presentation-topbar) { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr) minmax(0,1fr); align-items: center; min-height: 62px; height: auto; padding: 9px clamp(14px, 2.2vw, 36px); }
+.reportShell :global(.presentation-brand) { justify-self: start; }
+.reportShell :global(.presentation-topbar-actions) { justify-self: end; }
+.reportTitle { min-width: 0; text-align: center; color: #f4f9ff; }
+.reportTitle h1 { margin: 0; color: inherit; font-size: clamp(18px,1.5vw,25px); font-weight: 720; line-height: 1.12; letter-spacing: -.025em; }
+.reportTitle span { display: block; margin-top: 3px; color: #c2d6e3; font-size: 14px; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
+.reportShell :global(.presentation-stage) { display: block; padding: 22px clamp(14px, 2.6vw, 48px) 24px; }
 .reportShell :global(.presentation-slide-motion) { display: block; overflow: visible !important; }
 .reportShell :global(.presentation-section-layout) { margin-inline: auto; }
-.reportShell :global(.presentation-section-heading) { margin-bottom: 10px; }
-.reportShell :global(.presentation-section-heading h2) { margin: 3px 0 5px; font-size: clamp(22px, 2.4vw, 36px); line-height: 1.1; }
-.reportShell :global(.presentation-section-heading p) { max-width: none; margin: 0; font-size: 14px; line-height: 1.35; }
-.reportShell :global(.hardware-summary-ribbon) { margin-bottom: 8px; gap: 6px; }
-.reportShell :global(.hardware-summary-ribbon) button { min-height: 42px; padding: 6px 12px; align-items: center; border-radius: 10px; }
-.reportShell :global(.hardware-summary-ribbon) strong { font-size: 23px; line-height: 1; }
-.reportShell :global(.inventory-health-panels) { gap: 6px; margin-bottom: 8px; }
-.reportShell :global(.inventory-health-panels) button { padding: 7px 10px; border-radius: 10px; gap: 8px; }
-.reportShell :global(.inventory-health-panels) button > div:first-child > strong { font-size: 14px; }
-.reportShell :global(.inventory-health-panels) button > div:first-child > small { display: none; }
-.reportShell :global(.os-support-metrics) span, .reportShell :global(.storage-attention-metrics) span { min-width: 0; padding: 3px 7px; border-radius: 6px; }
-.reportShell :global(.os-support-metrics) b, .reportShell :global(.storage-attention-metrics) b { font-size: 14px; }
-.reportShell .reviewTools { margin: 8px 0 6px; }
+.toolbar { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; margin: 0 0 16px; }
+.ageStrip { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); width: min(100%, 590px); overflow: hidden; border: 1px solid #465e76; border-radius: 9px; background: #132e49; }
+.ageStrip button { display: grid; align-content: center; justify-items: start; gap: 4px; min-width: 0; min-height: 63px; margin: 0; padding: 9px clamp(8px,1vw,18px); border: 0; border-inline-end: 1px solid #435b72; border-radius: 0; background: transparent; color: #cbdbe8; text-align: start; font-family: inherit; cursor: pointer; }
+.ageStrip button:last-child { border-inline-end: 0; }
+.ageStrip button:hover { background: #1c3a55; }
+.ageStrip button:focus-visible { outline-offset: -3px; }
+.ageStrip button[aria-pressed="true"] { background: #214159; box-shadow: inset 0 -3px #79dacd; color: #fff; }
+.ageStrip strong { color: #f5f9fc; font-size: 23px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+.ageStrip span { font-size: 12px; font-weight: 600; line-height: 1.15; }
+.ageStrip button[data-age="due-soon"] strong { color: #f2cc85; }
+.ageStrip button[data-age="overdue"] strong { color: #ffb29f; }
+.tools { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 12px; }
+.tools label { display: grid; gap: 4px; margin: 0; color: #cadbe9; font-size: 12px; font-weight: 600; line-height: 1.2; }
+.tools input, .tools select { box-sizing: border-box; height: 36px; min-height: 36px; margin: 0; border: 1px solid #58718a; border-radius: 6px; background: #112b43; color: #f3f8fb; font: inherit; font-size: 13px; }
+.tools .search input { width: clamp(190px,16vw,260px); min-width: 0; padding: 0 10px; }
+.toolSelect { position: relative; }
+.toolSelect::after { bottom: 12px; }
+.toolSelect select { appearance: none; width: 166px; padding: 0 27px 0 10px; cursor: pointer; }
+.toolSelect:last-child select { width: 142px; }
+.resultCount { display: flex; gap: 12px; align-items: center; margin: -4px 0 10px; color: #cfdfeb; font-size: 12px; }
+.resultCount button { padding: 2px; border: 0; background: transparent; color: #9be7d9; font: inherit; text-decoration: underline; cursor: pointer; }
 .reportShell .tableWrap :global(.presentation-device-table) td { font-size: 11px !important; }
 .reportShell .tableWrap :global(.presentation-device-table) td small { font-size: 9px !important; }
 .reportShell .tableWrap :global(.presentation-device-table) th { font-size: 9px !important; }
+@media (max-width: 900px) {
+  .toolbar { align-items: stretch; gap: 12px; }
+  .tools { flex: 1 1 100%; }
+}
 @media (max-width: 650px) {
-  .reportShell :global(.hardware-summary-ribbon) button { padding: 6px; gap: 4px; }
-  .reportShell :global(.hardware-summary-ribbon) strong { font-size: 18px; }
+  .reportShell :global(.presentation-topbar) { grid-template: "brand actions" auto "title title" auto / minmax(0,1fr) auto; gap: 4px; }
+  .reportShell :global(.presentation-brand) { grid-area: brand; }
+  .reportShell :global(.presentation-topbar-actions) { grid-area: actions; }
+  .reportTitle { grid-area: title; }
+  .reportTitle span { font-size: 12px; }
+  .reportShell :global(.presentation-stage) { padding-top: 12px; }
+  .ageStrip button { min-height: 55px; padding: 6px; justify-items: center; text-align: center; }
+  .ageStrip strong { font-size: 20px; }
+  .ageStrip span { font-size: 10px; }
+  .tools { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .tools .search { grid-column: 1 / -1; }
+  .tools .search input, .toolSelect select, .toolSelect:last-child select { width: 100%; }
+}
+@media (forced-colors: active) {
+  .mark::after, .toolSelect::after { color: ButtonText; }
+  .ageStrip button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -3px; }
 }
