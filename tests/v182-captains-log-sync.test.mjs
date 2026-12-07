@@ -5,7 +5,6 @@ import { transpileTestModule } from "./test-transpile-helper.mjs";
 
 const workspace = fs.readFileSync(new URL("../src/components/compass-client-review-workspace-v10941.tsx", import.meta.url), "utf8");
 const list = fs.readFileSync(new URL("../src/components/project-coverage-client-list.tsx", import.meta.url), "utf8");
-const layout = fs.readFileSync(new URL("../src/app/layout.tsx", import.meta.url), "utf8");
 
 test("shared activity sync merges contact and review facts without overriding manual follow-up dates", async () => {
   const bridge = await transpileTestModule("../src/lib/compass/captains-log-bridge.ts", import.meta.url, { prefix: "v182-cl-sync" });
@@ -39,13 +38,6 @@ test("client review shows only compact review/contact/activity data", () => {
   assert.match(workspace, /syncClientFromCaptainsLog/);
   assert.match(workspace, /mergeCaptainsLogSyncIntoClient/);
   assert.match(workspace, /recent_activity/);
-});
-
-test("Client Compass ships the full-frame SVG favicon plus the high-resolution PNG asset", () => {
-  assert.match(layout, /client-compass-favicon\.svg/);
-  assert.match(layout, /client-compass-icon\.png/);
-  assert.equal(fs.existsSync(new URL("../public/client-compass-favicon.svg", import.meta.url)), true);
-  assert.equal(fs.existsSync(new URL("../public/client-compass-icon.png", import.meta.url)), true);
 });
 
 test("shared current state uses canonical public.tasks instead of task event replay", () => {

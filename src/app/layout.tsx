@@ -83,11 +83,10 @@ import "./prospect-thr-outcomes.css";
 export const metadata: Metadata = {
   title: "Client Compass",
   description: "Advantage Technologies project opportunity and client planning workspace",
-  manifest: "/client-compass.webmanifest?v=110-max",
+  manifest: "/client-compass.webmanifest?v=154",
   icons: {
-    icon: [{ url: "/client-compass-favicon.svg?v=110-max", type: "image/svg+xml", sizes: "any" }],
-    shortcut: "/client-compass-favicon.svg?v=110-max",
-    apple: "/client-compass-icon.png?v=10926",
+    icon: "/client-compass.ico?v=154",
+    apple: [{ url: "/client-compass-icon.png?v=154", sizes: "180x180" }],
   },
 };
 

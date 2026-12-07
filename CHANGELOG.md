@@ -1,5 +1,7 @@
 # Unreleased
 
+- Give Client Compass and EVO Brain separate transparent browser and installed-app icons.
+
 - Keep device types readable on laptop screens and use the same age labels on screen and in the PDF. Show graphics details when a model was reported.
 
 - Simplify the standalone Inventory Report with a centered title, equal-size age filters and uniform review controls. The PDF mirrors the counts, flags equipment lifecycle concerns and includes Patric’s replacement-planning contact information.
