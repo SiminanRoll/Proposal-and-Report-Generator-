@@ -1,5 +1,7 @@
 # Unreleased
 
+- Give each Report Generator workflow a distinct icon and a full-width card title organized under Clients, Prospects, or Internal.
+
 - Group generator options into client presentations, proposals, and reports, with Internal TC Report in the report group.
 - Present existing Advantage 360 coverage and the recorded agreement total to an incoming owner from a dedicated browser-local workspace. Import the agreement PDF to prefill service descriptions, counts, recurring prices, and the agreed monthly total.
 

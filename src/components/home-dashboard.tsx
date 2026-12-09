@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { Project, ProjectStatus, ProjectType } from "@/lib/projects/types";
 import { A360ServiceIcon } from "./a360-service-icon";
-import { ArrowIcon, DocumentPulseIcon, DotsIcon, ProposalIcon, RefreshDocumentIcon, SearchIcon } from "./icons";
+import { ArrowIcon, ClipboardIcon, CloudIcon, DocumentPulseIcon, DotsIcon, MultiPracticeIcon, OwnershipTransferIcon, ProposalIcon, RefreshDocumentIcon, SearchIcon } from "./icons";
 import { deleteProject, exportProjectsBackup, useProjects } from "@/lib/projects/store";
 import { getProjectTemplate } from "@/lib/projects/templates";
 import { lifecycleSummary } from "@/lib/outcomes/client-report-data";
@@ -14,29 +14,29 @@ type HomeSortKey = "client" | "type" | "status" | "health" | "sources" | "update
 type SortDirection = "asc" | "desc";
 
 const projectCards: Array<{ type: ProjectType; icon: React.ReactNode; title: string; detail: string }> = [
-  { type: "ownership-handoff", icon: <ProposalIcon />, title: "Change of Ownership", detail: "Walk through the existing Advantage 360 agreement" },
-  { type: "client-report", icon: <DocumentPulseIcon />, title: "Technology Review", detail: "Current client report" },
-  { type: "prospect-proposal", icon: <ProposalIcon />, title: "Advantage 360 Proposal", detail: "New client proposal" },
+  { type: "ownership-handoff", icon: <OwnershipTransferIcon />, title: "Change of Ownership", detail: "Existing Advantage 360 agreement" },
+  { type: "client-report", icon: <DocumentPulseIcon />, title: "Technology Review", detail: "Review technology health" },
+  { type: "prospect-proposal", icon: <ProposalIcon />, title: "Advantage 360 Proposal", detail: "Build a new managed IT proposal" },
   { type: "legacy-modernization", icon: <RefreshDocumentIcon />, title: "Update Existing Proposal", detail: "Refresh an existing quote" },
   { type: "inventory-report", icon: <A360ServiceIcon service="workstations" />, title: "Inventory Report", detail: "Review and mark equipment" },
-  { type: "server-retirement", icon: <DocumentPulseIcon />, title: "Server Retirement", detail: "Standalone cloud migration discussion" },
+  { type: "server-retirement", icon: <CloudIcon />, title: "Server Retirement", detail: "Walk through cloud migration" },
 ];
 
 const cards = Object.fromEntries(projectCards.map(({ type, ...card }) => [type, {
   ...card,
   href: `/create/?type=${encodeURIComponent(type)}`,
-  accent: getProjectTemplate(type).accent,
 }]));
 
 const generatorGroups = [
-  { title: "Client presentations", cards: [
-    cards["client-report"], cards["ownership-handoff"], cards["server-retirement"],
-    { title: "Multi-Practice Technology Review", detail: "Combine completed reviews into one presentation and PDF", href: "/generator/combined/", icon: <DocumentPulseIcon />, accent: "teal" },
+  { id: "clients", title: "Clients", cards: [
+    cards["client-report"], cards["ownership-handoff"],
+    { title: "Multi-Practice Technology Review", detail: "Combine completed reviews", href: "/generator/combined/", icon: <MultiPracticeIcon /> },
+    cards["server-retirement"],
   ] },
-  { title: "Proposals", cards: [cards["prospect-proposal"], cards["legacy-modernization"]] },
-  { title: "Reports", cards: [
+  { id: "prospects", title: "Prospects", cards: [cards["prospect-proposal"], cards["legacy-modernization"]] },
+  { id: "internal", title: "Internal", cards: [
     cards["inventory-report"],
-    { title: "Internal TC Report", detail: "Prepare an internal Technology Consultant handoff", href: "/generator/internal/", icon: <DocumentPulseIcon />, accent: "blue" },
+    { title: "Internal TC Report", detail: "Prepare a consultant handoff", href: "/generator/internal/", icon: <ClipboardIcon /> },
   ] },
 ];
 
@@ -142,32 +142,27 @@ export function HomeDashboard() {
   return (
     <div className="dashboard generator-dashboard-v199">
       <header className="generator-home-header">
-        <div>
-          <span className="section-kicker">Presentations, proposals &amp; reports</span>
-          <h1>Report Generator</h1>
-          <p>Create something new or jump back into recent client work.</p>
-        </div>
+        <h1>Report Generator</h1>
       </header>
 
-      <section className="generator-create-section" aria-labelledby="generator-create-title">
-        <div className="generator-compact-heading">
-          <div><span className="section-kicker">New</span><h2 id="generator-create-title">Create</h2></div>
-        </div>
-        {generatorGroups.map((group) => (
-          <div className="generator-create-group" key={group.title}>
-            <h3>{group.title}</h3>
+      <div className="generator-create-section" role="group" aria-label="Start a report or presentation">
+        {generatorGroups.map(({ id, title, cards }) => (
+          <section className={`generator-create-group generator-group-${id}`} aria-labelledby={`generator-group-${id}`} key={id}>
+            <h2 id={`generator-group-${id}`}>{title}</h2>
             <div className="generator-create-grid">
-              {group.cards.map(({ href, accent, icon, title, detail }) => (
-                <Link key={href} href={href} className={`generator-create-card accent-${accent}`}>
-                  <span className="creation-icon" aria-hidden="true">{icon}</span>
-                  <span className="generator-create-copy"><strong>{title}</strong><small>{detail}</small></span>
-                  <span className="creation-arrow" aria-hidden="true"><ArrowIcon /></span>
+              {cards.map(({ href, icon, title: cardTitle, detail }) => (
+                <Link key={href} href={href} className="generator-create-card">
+                  <span className="generator-card-top" aria-hidden="true">
+                    <span className="generator-card-icon">{icon}</span>
+                    <span className="generator-card-arrow"><ArrowIcon /></span>
+                  </span>
+                  <span className="generator-create-copy"><strong>{cardTitle}</strong><small>{detail}</small></span>
                 </Link>
               ))}
             </div>
-          </div>
+          </section>
         ))}
-      </section>
+      </div>
 
       <section className="generator-recent-section" aria-labelledby="generator-recent-title">
         <div className="generator-recent-heading">
