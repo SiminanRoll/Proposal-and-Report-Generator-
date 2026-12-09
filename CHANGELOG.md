@@ -1,7 +1,7 @@
 # Unreleased
 
 - Group generator options into client presentations, proposals, and reports, with Internal TC Report in the report group.
-- Present existing Advantage 360 coverage and the recorded agreement total to an incoming owner from a dedicated browser-local workspace.
+- Present existing Advantage 360 coverage and the recorded agreement total to an incoming owner from a dedicated browser-local workspace. Import the agreement PDF to prefill service descriptions, counts, recurring prices, and the agreed monthly total.
 
 - Give Client Compass and EVO Brain separate transparent browser and installed-app icons.
 

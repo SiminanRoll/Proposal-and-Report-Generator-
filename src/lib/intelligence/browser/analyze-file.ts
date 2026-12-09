@@ -579,7 +579,7 @@ function pdfPageLines(items: unknown[]): string[] {
     .filter(Boolean);
 }
 
-async function extractPdfText(buffer: ArrayBuffer): Promise<string> {
+export async function extractPdfText(buffer: ArrayBuffer): Promise<string> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   if (!pdfjs.GlobalWorkerOptions.workerSrc) {
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("/pdf.worker.min.mjs", window.location.origin).toString();

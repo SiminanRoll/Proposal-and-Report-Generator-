@@ -81,7 +81,9 @@
               "id": { "type": "string" },
               "service": { "type": "string", "minLength": 1 },
               "quantity": { "type": "string" },
-              "description": { "type": "string" }
+              "description": { "type": "string" },
+              "unitPrice": { "type": "number" },
+              "lineTotal": { "type": "number" }
             }
           }
         }
