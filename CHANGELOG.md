@@ -1,5 +1,7 @@
 # Unreleased
 
+- Simplify Change of Ownership setup with PDF-first entry, a focused agreement review, and expandable service rows.
+
 - Give each Report Generator workflow a distinct icon and a full-width card title organized under Clients, Prospects, or Internal.
 
 - Group generator options into client presentations, proposals, and reports, with Internal TC Report in the report group.

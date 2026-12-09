@@ -9,6 +9,7 @@ import { readOwnershipAgreementText } from "@/lib/projects/ownership-agreement-i
 import { saveProject } from "@/lib/projects/store";
 import type { Project } from "@/lib/projects/types";
 import { agreementMoney } from "@/lib/outcomes/agreement-breakdown";
+import { UploadIcon } from "./icons";
 import styles from "./ownership-handoff.module.css";
 import ownershipStyles from "./new-ownership-experience.module.css";
 
@@ -31,14 +32,18 @@ export function OwnershipHandoff({ project, initialClientName = "", initialPrese
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [importStatus, setImportStatus] = useState("");
+  const [importedFile, setImportedFile] = useState("");
+  const [importError, setImportError] = useState("");
+  const [reviewVisible, setReviewVisible] = useState(Boolean(project));
+  const [editingLine, setEditingLine] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   function updateLine(id: string, fields: Partial<Omit<OwnershipAgreementLine, "id">>) {
     setLines((current) => current.map((line) => line.id === id ? { ...line, ...fields } : line));
   }
 
   async function importAgreement(file: File) {
-    setImportStatus("");
+    setImportError("");
     setError("");
     setImporting(true);
     try {
@@ -50,10 +55,12 @@ export function OwnershipHandoff({ project, initialClientName = "", initialPrese
       setMonthlyTotal(extracted.monthlyTotal.toFixed(2));
       setClient((current) => current.trim() ? current : extracted.clientName);
       setSaved(false);
-      setImportStatus(`Imported ${extracted.lines.length} services from ${file.name}. Review the details before presenting.`);
+      setImportedFile(file.name);
+      setEditingLine(null);
+      setReviewVisible(true);
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : "Unable to read the agreement PDF.";
-      setError(`${reason} You can choose another PDF or enter agreement details manually.`);
+      setImportError(`${reason} Try another PDF or enter the details manually.`);
     } finally {
       setImporting(false);
     }
@@ -94,53 +101,99 @@ export function OwnershipHandoff({ project, initialClientName = "", initialPrese
   }
 
   return (
-    <div className={`create-page ${styles.workspace}`}>
-      <div className="back-row"><Link href="/generator/">← Report Generator</Link></div>
-      <header className="create-hero accent-blue">
-        <div><h1>Change of Ownership</h1><p>Prepare a walkthrough of the client’s existing Advantage 360 agreement.</p></div>
+    <div className={styles.workspace}>
+      <header className={styles.pageHeading}>
+        <Link href="/generator/">← Report Generator</Link>
+        <h1>Change of Ownership</h1>
+        <p>Prepare a presentation from the client’s existing Advantage 360 agreement.</p>
       </header>
-      <form className={styles.form} onSubmit={submit}>
-        <section className="form-card">
-          <h2>Existing agreement</h2>
-          <label className={styles.field}>
-            <span>Attach agreement PDF</span>
-            <input type="file" accept=".pdf,application/pdf" disabled={importing} onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (file) void importAgreement(file);
-            }} />
-            <small>Import replaces the current service lines and monthly total.</small>
-          </label>
-          {(importing || importStatus) && <p role="status">{importing ? "Reading agreement…" : importStatus}</p>}
-          <div className="form-grid two-column">
-            <label><span>Organization name</span><input required value={client} onChange={(event) => { setClient(event.target.value); setSaved(false); }} /></label>
-            <label><span>Agreed monthly total (USD)</span><input required type="number" min="0" step="0.01" value={monthlyTotal} onChange={(event) => { setMonthlyTotal(event.target.value); setSaved(false); }} /><small>Copy the total from the current agreement.</small></label>
+
+      <form className={styles.form} onSubmit={submit} noValidate>
+        <section className={styles.panel} aria-labelledby="ownership-import-title">
+          <div className={styles.upload}>
+            <span className={styles.uploadIcon}><UploadIcon /></span>
+            <div className={styles.uploadCopy}>
+              <h2 id="ownership-import-title">Agreement PDF</h2>
+              {importing || importedFile
+                ? <p role="status">{importing ? "Reading agreement…" : `Imported ${importedFile}`}</p>
+                : <p>{reviewVisible ? "Importing a PDF replaces the services and monthly total." : "Import the included services and agreed monthly total."}</p>}
+            </div>
+            <div className={styles.uploadActions}>
+              <input ref={fileInput} type="file" accept=".pdf,application/pdf" hidden onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) void importAgreement(file);
+              }} />
+              <button className={`button ${reviewVisible ? "secondary" : "primary"}`} type="button" disabled={importing} onClick={() => fileInput.current?.click()}>
+                {importedFile ? "Replace PDF" : "Attach agreement PDF"}
+              </button>
+              {!reviewVisible && <button className="button secondary" type="button" disabled={importing} onClick={() => {
+                setReviewVisible(true);
+                setEditingLine(lines[0]?.id ?? null);
+              }}>Enter manually</button>}
+            </div>
           </div>
-          <label className={styles.field}><span>Other agreement details</span><textarea rows={3} value={terms} onChange={(event) => { setTerms(event.target.value); setSaved(false); }} placeholder="Effective date, billing details, or other terms to review with the new owner" /></label>
+          {importError && <p className={styles.notice} role="alert">{importError}</p>}
+          {importedFile && <p className={styles.replacementHint}>Replacing the PDF updates the services and monthly total.</p>}
         </section>
-        <section className="form-card">
-          <h2>Included services</h2>
-          {lines.map((line, index) => (
-            <fieldset className={styles.line} key={line.id} onChange={() => setSaved(false)}>
-              <legend>Service {index + 1}</legend>
-              <div className="form-grid two-column">
-                <label><span>Service name</span><input value={line.service} onChange={(event) => updateLine(line.id, { service: event.target.value })} /></label>
-                <label><span>Included quantity</span><input value={line.quantity} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} placeholder="As listed in the agreement" /></label>
-                <label><span>Monthly price per unit</span><input type="number" step="0.01" value={line.unitPrice ?? ""} onChange={(event) => updateLine(line.id, { unitPrice: event.target.value ? event.target.valueAsNumber : undefined })} /></label>
-                <label><span>Monthly line total</span><input type="number" step="0.01" value={line.lineTotal ?? ""} onChange={(event) => updateLine(line.id, { lineTotal: event.target.value ? event.target.valueAsNumber : undefined })} /></label>
-              </div>
-              <label className={styles.field}><span>What Advantage handles</span><textarea rows={2} value={line.description} onChange={(event) => updateLine(line.id, { description: event.target.value })} /></label>
-              {lines.length > 1 && <button className="button secondary compact" type="button" onClick={() => { setLines((current) => current.filter((item) => item.id !== line.id)); setSaved(false); }}>Remove service {index + 1}</button>}
-            </fieldset>
-          ))}
-          <button className="button secondary" type="button" onClick={() => setLines((current) => [...current, blankLine()])}>Add service</button>
-        </section>
-        {error && <p className="field-error" role="alert">{error}</p>}
-        {saved && <p role="status">Presentation saved.</p>}
-        <div className={styles.actions}>
-          <button className="button secondary" type="submit" disabled={importing}>Save presentation</button>
-          <button className="button primary" type="button" disabled={importing} onClick={() => save(true)}>Save and present</button>
-        </div>
+
+        {reviewVisible && <>
+          <section className={styles.panel} aria-labelledby="ownership-review-title">
+            <h2 id="ownership-review-title">Review agreement</h2>
+            <div className={styles.fields}>
+              <label className={styles.field}><span>Organization name</span><input required value={client} onChange={(event) => { setClient(event.target.value); setSaved(false); }} /></label>
+              <label className={styles.field}><span>Agreed monthly total (USD)</span><input required type="number" min="0" step="0.01" value={monthlyTotal} onChange={(event) => { setMonthlyTotal(event.target.value); setSaved(false); }} /></label>
+            </div>
+            <details className={styles.notes}>
+              <summary>{terms.trim() ? "Agreement notes" : "Add agreement notes (optional)"}</summary>
+              <label className={styles.field}><span>Notes to include in the presentation</span><textarea rows={3} value={terms} onChange={(event) => { setTerms(event.target.value); setSaved(false); }} placeholder="Effective date, billing details, or other terms" /></label>
+            </details>
+          </section>
+
+          <section className={styles.panel} aria-labelledby="ownership-services-title">
+            <div className={styles.sectionHeading}>
+              <h2 id="ownership-services-title">Included services</h2>
+              <button className="button secondary compact" type="button" onClick={() => {
+                const line = blankLine();
+                setLines((current) => [...current, line]);
+                setEditingLine(line.id);
+                setSaved(false);
+              }}>Add service</button>
+            </div>
+            <div className={styles.serviceList}>
+              {lines.map((line, index) => (
+                <div className={styles.service} key={line.id}>
+                  <button type="button" className={styles.serviceSummary} aria-expanded={editingLine === line.id} aria-controls={`ownership-service-${index}`} onClick={() => setEditingLine((current) => current === line.id ? null : line.id)}>
+                    <strong>{line.service.trim() || `Service ${index + 1}`}</strong>
+                    {line.quantity.trim() && <span>Qty {line.quantity}</span>}
+                    {line.lineTotal !== undefined && Number.isFinite(line.lineTotal) && <span>{agreementMoney(line.lineTotal)} / mo</span>}
+                    <span className={styles.chevron} aria-hidden="true" />
+                  </button>
+                  <div className={styles.serviceFields} id={`ownership-service-${index}`} hidden={editingLine !== line.id} onChange={() => setSaved(false)}>
+                    <div className={styles.fields}>
+                      <label className={styles.field}><span>Service name</span><input value={line.service} onChange={(event) => updateLine(line.id, { service: event.target.value })} /></label>
+                      <label className={styles.field}><span>Included quantity</span><input value={line.quantity} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} /></label>
+                      <label className={styles.field}><span>Monthly price per unit</span><input type="number" step="0.01" value={line.unitPrice ?? ""} onChange={(event) => updateLine(line.id, { unitPrice: event.target.value ? event.target.valueAsNumber : undefined })} /></label>
+                      <label className={styles.field}><span>Monthly line total</span><input type="number" step="0.01" value={line.lineTotal ?? ""} onChange={(event) => updateLine(line.id, { lineTotal: event.target.value ? event.target.valueAsNumber : undefined })} /></label>
+                    </div>
+                    <label className={styles.field}><span>What Advantage handles</span><textarea rows={2} value={line.description} onChange={(event) => updateLine(line.id, { description: event.target.value })} /></label>
+                    {lines.length > 1 && <button className="button secondary compact" type="button" onClick={() => {
+                      setLines((current) => current.filter((item) => item.id !== line.id));
+                      setEditingLine(null);
+                      setSaved(false);
+                    }}>Remove service</button>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+          {error && <p className={styles.notice} role="alert">{error}</p>}
+          {saved && <p className={styles.saved} role="status">Presentation saved.</p>}
+          <div className={styles.actions}>
+            <button className="button secondary" type="submit" disabled={importing}>Save presentation</button>
+            <button className="button primary" type="button" disabled={importing} onClick={() => save(true)}>Generate presentation</button>
+          </div>
+        </>}
       </form>
       {presentation && <OwnershipPresentation agreement={presentation} client={client.trim()} onClose={() => setPresentation(undefined)} />}
     </div>
