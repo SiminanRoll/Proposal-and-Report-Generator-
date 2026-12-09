@@ -1,0 +1,38 @@
+.workspace { max-width: 950px; }
+.form { display: grid; gap: 16px; }
+.form h2 { margin: 0 0 16px; }
+.field { display: grid; gap: 6px; margin: 14px 0; }
+.line { min-width: 0; margin: 0 0 16px; padding: 14px; border: 1px solid #cbdce9; border-radius: 12px; }
+.line legend { padding: 0 8px; }
+.actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.dialog {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #0b203d;
+  color: #f0f8ff;
+}
+.dialog :global(.presentation-shell) { width: 100%; height: 100%; min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; }
+.dialog :global(.presentation-topbar) { min-height: 64px; padding-block: 10px; }
+.dialog :global(.presentation-close) { justify-self: end; margin-left: auto; }
+.dialog :global(.presentation-footer) { min-height: 60px; }
+.navigation { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.navigation button { border: 1px solid #4d7295; border-radius: 8px; padding: 6px 10px; color: #f0f8ff; background: #172d49; cursor: pointer; }
+.navigation button[aria-current] { color: #082341; background: #dff3ff; }
+.dialog .stage { min-height: 0; overflow: auto; padding: 0; }
+.content { display: grid; gap: 20px; padding: clamp(18px, 4vw, 44px); }
+.coverage { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.coverage li, .terms { padding: 16px; border: 1px solid #45637f; border-radius: 12px; background: #142e4b; overflow-wrap: anywhere; }
+.coverage li > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; }
+.coverage li span { color: #a6dcff; }
+.coverage p { margin: 8px 0 0; white-space: pre-wrap; }
+.terms { margin: 0; white-space: pre-wrap; }
+@media (max-width: 700px) {
+  .dialog :global(.presentation-topbar) { display: flex; flex-wrap: wrap; }
+  .dialog .navigation { display: flex; order: 3; width: 100%; justify-content: flex-start; }
+  .navigation button { font-size: .82rem; }
+}

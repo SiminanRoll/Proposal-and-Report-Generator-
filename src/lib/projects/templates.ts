@@ -23,6 +23,18 @@ export interface ProjectTemplate {
 }
 
 export const PROJECT_TEMPLATES: Record<ProjectType, ProjectTemplate> = {
+  "ownership-handoff": {
+    type: "ownership-handoff",
+    eyebrow: "Existing client",
+    title: "Change of Ownership",
+    shortTitle: "Change of Ownership",
+    description: "Walk the incoming owner through their existing Advantage 360 agreement.",
+    outcome: "Interactive agreement presentation",
+    accent: "blue",
+    sources: [],
+    painPointLabel: "",
+    painPointPlaceholder: "",
+  },
   "inventory-report": {
     type: "inventory-report",
     eyebrow: "Equipment",
