@@ -22,6 +22,7 @@ import { OutcomeExperience } from "./outcome-experience";
 import { StandaloneDiscussion } from "./server-retirement-workspace";
 import { ServerRetirementToggle } from "./server-retirement-slide";
 import { OnsitePlanningScheduler } from "./onsite-planning-scheduler";
+import { OwnershipHandoff } from "./ownership-handoff";
 import { NewOwnershipExperience } from "./new-ownership-experience";
 import { HipaaReadiness } from "./hipaa-readiness";
 import { A360ConversationWorkspace } from "./a360-conversation-workspace";
@@ -192,6 +193,10 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
     setSaveError("");
     setSaved(true);
     window.setTimeout(() => setSaved(false), 1400);
+  }
+
+  if (currentProject.type === "ownership-handoff") {
+    return <OwnershipHandoff key={currentProject.id} project={currentProject} initialPresent={autoPresent} />;
   }
 
   if (currentProject.type === "server-retirement" || currentProject.type === "inventory-report") {

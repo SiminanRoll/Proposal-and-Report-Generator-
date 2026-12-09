@@ -1,5 +1,8 @@
 # Unreleased
 
+- Group generator options into client presentations, proposals, and reports, with Internal TC Report in the report group.
+- Present existing Advantage 360 coverage and the recorded agreement total to an incoming owner from a dedicated browser-local workspace.
+
 - Give Client Compass and EVO Brain separate transparent browser and installed-app icons.
 
 - Keep device types readable on laptop screens and use the same age labels on screen and in the PDF. Show graphics details when a model was reported.

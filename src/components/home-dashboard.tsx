@@ -13,12 +13,31 @@ import { isA360AppointmentScheduled } from "@/lib/prospects/a360-conversation";
 type HomeSortKey = "client" | "type" | "status" | "health" | "sources" | "updated";
 type SortDirection = "asc" | "desc";
 
-const cards: Array<{ type: ProjectType; icon: React.ReactNode; title: string; detail: string }> = [
+const projectCards: Array<{ type: ProjectType; icon: React.ReactNode; title: string; detail: string }> = [
+  { type: "ownership-handoff", icon: <ProposalIcon />, title: "Change of Ownership", detail: "Walk through the existing Advantage 360 agreement" },
   { type: "client-report", icon: <DocumentPulseIcon />, title: "Technology Review", detail: "Current client report" },
   { type: "prospect-proposal", icon: <ProposalIcon />, title: "Advantage 360 Proposal", detail: "New client proposal" },
   { type: "legacy-modernization", icon: <RefreshDocumentIcon />, title: "Update Existing Proposal", detail: "Refresh an existing quote" },
   { type: "inventory-report", icon: <A360ServiceIcon service="workstations" />, title: "Inventory Report", detail: "Review and mark equipment" },
   { type: "server-retirement", icon: <DocumentPulseIcon />, title: "Server Retirement", detail: "Standalone cloud migration discussion" },
+];
+
+const cards = Object.fromEntries(projectCards.map(({ type, ...card }) => [type, {
+  ...card,
+  href: `/create/?type=${encodeURIComponent(type)}`,
+  accent: getProjectTemplate(type).accent,
+}]));
+
+const generatorGroups = [
+  { title: "Client presentations", cards: [
+    cards["client-report"], cards["ownership-handoff"], cards["server-retirement"],
+    { title: "Multi-Practice Technology Review", detail: "Combine completed reviews into one presentation and PDF", href: "/generator/combined/", icon: <DocumentPulseIcon />, accent: "teal" },
+  ] },
+  { title: "Proposals", cards: [cards["prospect-proposal"], cards["legacy-modernization"]] },
+  { title: "Reports", cards: [
+    cards["inventory-report"],
+    { title: "Internal TC Report", detail: "Prepare an internal Technology Consultant handoff", href: "/generator/internal/", icon: <DocumentPulseIcon />, accent: "blue" },
+  ] },
 ];
 
 function formatDate(value: string): string {
@@ -27,6 +46,7 @@ function formatDate(value: string): string {
 
 function projectTypeLabel(type: ProjectType, a360Conversation = false): string {
   if (a360Conversation) return "A360 conversation";
+  if (type === "ownership-handoff") return "Change of Ownership";
   if (type === "inventory-report") return "Inventory Report";
   if (type === "server-retirement") return "Server Retirement";
   if (type === "client-report") return "Technology Review";
@@ -123,7 +143,7 @@ export function HomeDashboard() {
     <div className="dashboard generator-dashboard-v199">
       <header className="generator-home-header">
         <div>
-          <span className="section-kicker">Reports &amp; proposals</span>
+          <span className="section-kicker">Presentations, proposals &amp; reports</span>
           <h1>Report Generator</h1>
           <p>Create something new or jump back into recent client work.</p>
         </div>
@@ -133,24 +153,25 @@ export function HomeDashboard() {
         <div className="generator-compact-heading">
           <div><span className="section-kicker">New</span><h2 id="generator-create-title">Create</h2></div>
         </div>
-        <div className="generator-create-grid">
-          {cards.map(({ type, icon, title, detail }) => {
-            const template = getProjectTemplate(type);
-            return (
-              <Link key={type} href={`/create/?type=${encodeURIComponent(type)}`} className={`generator-create-card accent-${template.accent}`}>
-                <span className="creation-icon">{icon}</span>
-                <span className="generator-create-copy"><strong>{title}</strong><small>{detail}</small></span>
-                <span className="creation-arrow"><ArrowIcon /></span>
-              </Link>
-            );
-          })}
-        </div>
-        <Link href="/generator/combined/" className="generator-create-card" style={{ marginTop: 14, display: "flex", maxWidth: 485 }}><span className="creation-icon" aria-hidden="true">◫</span><span className="generator-create-copy"><strong>Multi-Practice Technology Review</strong><small>Combine completed practice reviews into one presentation and PDF</small></span><span className="creation-arrow"><ArrowIcon /></span></Link>
+        {generatorGroups.map((group) => (
+          <div className="generator-create-group" key={group.title}>
+            <h3>{group.title}</h3>
+            <div className="generator-create-grid">
+              {group.cards.map(({ href, accent, icon, title, detail }) => (
+                <Link key={href} href={href} className={`generator-create-card accent-${accent}`}>
+                  <span className="creation-icon" aria-hidden="true">{icon}</span>
+                  <span className="generator-create-copy"><strong>{title}</strong><small>{detail}</small></span>
+                  <span className="creation-arrow" aria-hidden="true"><ArrowIcon /></span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        ))}
       </section>
 
       <section className="generator-recent-section" aria-labelledby="generator-recent-title">
         <div className="generator-recent-heading">
-          <div><span className="section-kicker">Recent</span><h2 id="generator-recent-title">Reports &amp; proposals</h2></div>
+          <div><h2 id="generator-recent-title">Recent work</h2></div>
           <button className="button secondary compact" type="button" disabled={projects.length === 0} onClick={exportReportBackup}>Export report backup</button>
           <label className="search-field"><SearchIcon /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search recent" aria-label="Search recent reports and proposals" /></label>
         </div>

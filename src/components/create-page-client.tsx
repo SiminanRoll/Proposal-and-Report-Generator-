@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { OwnershipHandoff } from "./ownership-handoff";
 import { CreateProjectScreen } from "./create-project-screen";
 import { StartInventoryReport } from "./inventory-report-workspace";
 import { StartServerRetirement } from "./server-retirement-workspace";
@@ -102,6 +103,7 @@ export function CreatePageClient() {
     );
   }
 
+  if (projectType === "ownership-handoff") return <OwnershipHandoff initialClientName={initialValues.clientName} />;
   if (projectType === "inventory-report") return <StartInventoryReport initialClientId={initialValues.compassClientId} initialClientName={initialValues.clientName} />;
   if (projectType === "server-retirement") return <StartServerRetirement initialClientName={initialValues.clientName} />;
 

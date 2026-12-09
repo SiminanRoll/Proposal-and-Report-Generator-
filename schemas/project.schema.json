@@ -40,7 +40,8 @@
         "prospect-proposal",
         "legacy-modernization",
         "server-retirement",
-        "inventory-report"
+        "inventory-report",
+        "ownership-handoff"
       ]
     },
     "name": {
@@ -61,6 +62,30 @@
     "inventoryReviewMarks": {
       "type": "object",
       "additionalProperties": { "enum": ["retire", "remove"] }
+    },
+    "ownershipAgreement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lines", "monthlyTotal", "terms"],
+      "properties": {
+        "monthlyTotal": { "type": "number", "minimum": 0 },
+        "terms": { "type": "string" },
+        "lines": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "service", "quantity", "description"],
+            "properties": {
+              "id": { "type": "string" },
+              "service": { "type": "string", "minLength": 1 },
+              "quantity": { "type": "string" },
+              "description": { "type": "string" }
+            }
+          }
+        }
+      }
     },
     "includeServerRetirement": { "type": "boolean" },
     "serverRetirement": {
