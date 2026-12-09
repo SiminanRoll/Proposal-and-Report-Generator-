@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createId, createProject } from "@/lib/projects/factory";
 import { ownershipAgreement, type OwnershipAgreement, type OwnershipAgreementLine } from "@/lib/projects/ownership-handoff";
+import { readOwnershipAgreementText } from "@/lib/projects/ownership-agreement-import";
 import { saveProject } from "@/lib/projects/store";
 import type { Project } from "@/lib/projects/types";
 import { agreementMoney } from "@/lib/outcomes/agreement-breakdown";
@@ -29,12 +30,37 @@ export function OwnershipHandoff({ project, initialClientName = "", initialPrese
   const [presentation, setPresentation] = useState(initialPresent ? project?.ownershipAgreement : undefined);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importStatus, setImportStatus] = useState("");
 
-  function updateLine(id: string, field: "service" | "quantity" | "description", value: string) {
-    setLines((current) => current.map((line) => line.id === id ? { ...line, [field]: value } : line));
+  function updateLine(id: string, fields: Partial<Omit<OwnershipAgreementLine, "id">>) {
+    setLines((current) => current.map((line) => line.id === id ? { ...line, ...fields } : line));
+  }
+
+  async function importAgreement(file: File) {
+    setImportStatus("");
+    setError("");
+    setImporting(true);
+    try {
+      if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") throw new Error("Choose an agreement PDF.");
+      if (file.size > 35 * 1024 * 1024) throw new Error("Choose an agreement PDF under 35 MB.");
+      const { extractPdfText } = await import("@/lib/intelligence/browser/analyze-file");
+      const extracted = readOwnershipAgreementText(await extractPdfText(await file.arrayBuffer()));
+      setLines(extracted.lines);
+      setMonthlyTotal(extracted.monthlyTotal.toFixed(2));
+      setClient((current) => current.trim() ? current : extracted.clientName);
+      setSaved(false);
+      setImportStatus(`Imported ${extracted.lines.length} services from ${file.name}. Review the details before presenting.`);
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : "Unable to read the agreement PDF.";
+      setError(`${reason} You can choose another PDF or enter agreement details manually.`);
+    } finally {
+      setImporting(false);
+    }
   }
 
   function save(present: boolean) {
+    if (importing) return;
     setError("");
     setSaved(false);
     try {
@@ -76,6 +102,16 @@ export function OwnershipHandoff({ project, initialClientName = "", initialPrese
       <form className={styles.form} onSubmit={submit}>
         <section className="form-card">
           <h2>Existing agreement</h2>
+          <label className={styles.field}>
+            <span>Attach agreement PDF</span>
+            <input type="file" accept=".pdf,application/pdf" disabled={importing} onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) void importAgreement(file);
+            }} />
+            <small>Import replaces the current service lines and monthly total.</small>
+          </label>
+          {(importing || importStatus) && <p role="status">{importing ? "Reading agreement…" : importStatus}</p>}
           <div className="form-grid two-column">
             <label><span>Organization name</span><input required value={client} onChange={(event) => { setClient(event.target.value); setSaved(false); }} /></label>
             <label><span>Agreed monthly total (USD)</span><input required type="number" min="0" step="0.01" value={monthlyTotal} onChange={(event) => { setMonthlyTotal(event.target.value); setSaved(false); }} /><small>Copy the total from the current agreement.</small></label>
@@ -88,10 +124,12 @@ export function OwnershipHandoff({ project, initialClientName = "", initialPrese
             <fieldset className={styles.line} key={line.id} onChange={() => setSaved(false)}>
               <legend>Service {index + 1}</legend>
               <div className="form-grid two-column">
-                <label><span>Service name</span><input value={line.service} onChange={(event) => updateLine(line.id, "service", event.target.value)} /></label>
-                <label><span>Included quantity</span><input value={line.quantity} onChange={(event) => updateLine(line.id, "quantity", event.target.value)} placeholder="As listed in the agreement" /></label>
+                <label><span>Service name</span><input value={line.service} onChange={(event) => updateLine(line.id, { service: event.target.value })} /></label>
+                <label><span>Included quantity</span><input value={line.quantity} onChange={(event) => updateLine(line.id, { quantity: event.target.value })} placeholder="As listed in the agreement" /></label>
+                <label><span>Monthly price per unit</span><input type="number" step="0.01" value={line.unitPrice ?? ""} onChange={(event) => updateLine(line.id, { unitPrice: event.target.value ? event.target.valueAsNumber : undefined })} /></label>
+                <label><span>Monthly line total</span><input type="number" step="0.01" value={line.lineTotal ?? ""} onChange={(event) => updateLine(line.id, { lineTotal: event.target.value ? event.target.valueAsNumber : undefined })} /></label>
               </div>
-              <label className={styles.field}><span>What Advantage handles</span><textarea rows={2} value={line.description} onChange={(event) => updateLine(line.id, "description", event.target.value)} /></label>
+              <label className={styles.field}><span>What Advantage handles</span><textarea rows={2} value={line.description} onChange={(event) => updateLine(line.id, { description: event.target.value })} /></label>
               {lines.length > 1 && <button className="button secondary compact" type="button" onClick={() => { setLines((current) => current.filter((item) => item.id !== line.id)); setSaved(false); }}>Remove service {index + 1}</button>}
             </fieldset>
           ))}
@@ -100,8 +138,8 @@ export function OwnershipHandoff({ project, initialClientName = "", initialPrese
         {error && <p className="field-error" role="alert">{error}</p>}
         {saved && <p role="status">Presentation saved.</p>}
         <div className={styles.actions}>
-          <button className="button secondary" type="submit">Save presentation</button>
-          <button className="button primary" type="button" onClick={() => save(true)}>Save and present</button>
+          <button className="button secondary" type="submit" disabled={importing}>Save presentation</button>
+          <button className="button primary" type="button" disabled={importing} onClick={() => save(true)}>Save and present</button>
         </div>
       </form>
       {presentation && <OwnershipPresentation agreement={presentation} client={client.trim()} onClose={() => setPresentation(undefined)} />}
@@ -163,7 +201,14 @@ function OwnershipPresentation({ agreement, client, onClose }: {
             <div className={styles.content}>
               <div className={ownershipStyles.slideHeading}><h2>What’s included</h2></div>
               <ul className={styles.coverage}>
-                {agreement.lines.map((line) => <li key={line.id}><div><strong>{line.service}</strong>{line.quantity && <span>Included quantity: {line.quantity}</span>}</div>{line.description && <p>{line.description}</p>}</li>)}
+                {agreement.lines.map((line) => (
+                  <li key={line.id}>
+                    <div><strong>{line.service}</strong>{line.quantity && <span>Included quantity: {line.quantity}</span>}</div>
+                    {line.description && <p>{line.description}</p>}
+                    {line.unitPrice !== undefined && <p>{agreementMoney(line.unitPrice)} per unit monthly</p>}
+                    {line.lineTotal !== undefined && <p>{agreementMoney(line.lineTotal)} monthly line total</p>}
+                  </li>
+                ))}
               </ul>
             </div>
           )}
