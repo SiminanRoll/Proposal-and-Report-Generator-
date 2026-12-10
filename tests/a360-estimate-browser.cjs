@@ -231,6 +231,59 @@ async function verifyPdf(browser, item) {
   } finally { await context.close(); }
 }
 
+async function verifyCybersecurityPresentation(browser) {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await page.goto("http://127.0.0.1:4173/generator/");
+    await page.getByRole("link", { name: /Advantage 360 Cybersecurity/ }).click();
+    const deck = page.getByRole("region", { name: "Advantage 360 Cybersecurity presentation" });
+    await deck.getByRole("heading", { name: "Cybersecurity with Advantage 360", exact: true }).waitFor();
+    await page.screenshot({ path: path.join(screenshotDirectory, "cybersecurity-overview.png") });
+    await deck.getByRole("heading", { level: 1 }).press("ArrowRight");
+    await deck.getByRole("heading", { name: "AI-assisted detection" }).waitFor();
+    const nav = deck.getByRole("navigation");
+    await nav.getByRole("button", { name: "Email", exact: true }).click();
+    await deck.getByRole("heading", { name: "Encrypted email" }).waitFor();
+    await nav.getByRole("button", { name: "Training", exact: true }).click();
+    await deck.getByRole("heading", { name: "Verify", exact: true }).waitFor();
+    await nav.getByRole("button", { name: "Network", exact: true }).click();
+    for (const name of ["Managed firewall", "Secure Wi-Fi access points", "Smart switches"]) {
+      await deck.getByRole("heading", { name }).waitFor();
+    }
+    await page.screenshot({ path: path.join(screenshotDirectory, "cybersecurity-network.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(screenshotDirectory, "cybersecurity-mobile.png") });
+    assert.ok(await deck.evaluate(el => Array.from(el.querySelectorAll("header, footer, article"))
+      .every(region => region.scrollWidth <= region.clientWidth + 1)));
+    const savedProjects = () => page.evaluate(key => localStorage.getItem(key), projectKey);
+    assert.equal(await savedProjects(), null, "browsing the deck requires no saved prospect or source files");
+    await nav.getByRole("button", { name: "Quote", exact: true }).click();
+    await deck.getByRole("button", { name: "Start an A360 estimate" }).click();
+    const launcher = page.getByRole("dialog", { name: "Start an A360 estimate" });
+    await launcher.getByText("Cybersecurity", { exact: true }).waitFor();
+    assert.equal(await savedProjects(), null, "opening scope setup creates no unfinished record");
+    await launcher.getByRole("button", { name: "Close", exact: true }).click();
+    await deck.getByRole("heading", { name: "Build an Advantage 360 plan for your office" }).waitFor();
+    await deck.getByRole("button", { name: "Start an A360 estimate" }).click();
+    await launcher.getByPlaceholder("Dr. Sarah Smith").fill("Sample Contact");
+    await launcher.getByPlaceholder("Smith Family Dental").fill("Sample Company");
+    await launcher.getByRole("button", { name: /Continue to environment/ }).click();
+    const estimate = page.getByRole("dialog", { name: "First-time prospect Advantage 360 presentation" });
+    await estimate.getByRole("heading", { name: "A quick starting picture." }).waitFor();
+    const store = load("src/lib/projects/storage-codec.ts");
+    const [record] = JSON.parse(store.decodeProjectStorage(await savedProjects()));
+    assert.deepEqual(record.a360Conversation.discovery.priorities, ["Cybersecurity"]);
+    assert.equal(record.a360Conversation.presentationIndex, 2);
+    assert.equal(record.a360Conversation.discovery.organizationName, "Sample Company");
+    assert.deepEqual(record.sources, []);
+    assert.deepEqual(errors, []);
+    console.log("PASS A360 Cybersecurity: six slides, responsive layout, and standard estimate handoff");
+  } finally { await context.close(); }
+}
+
 (async () => {
   assert.ok(fs.existsSync(path.join(staticDirectory, "index.html")), "Build the static application before browser acceptance");
   fs.mkdirSync(screenshotDirectory, { recursive: true });
@@ -304,6 +357,7 @@ async function verifyPdf(browser, item) {
       } finally { await context.close(); }
     }
     if (!baseline) {
+      await verifyCybersecurityPresentation(browser);
       for (const item of cases.filter((item) => ["desktop-1440", "long-software", "unknown-server"].includes(item.name))) await verifyPdf(browser, item);
     }
   } finally {
