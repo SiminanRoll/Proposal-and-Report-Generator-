@@ -7,13 +7,16 @@ import { preliminaryA360Estimate, type A360ProspectDiscovery } from "@/lib/prosp
 import { buildA360ConversationRecord, createA360ConversationProject, normalizeA360ConversationProject } from "./a360-conversation";
 
 export const A360_RESUME_PRESENTATION_EVENT = "advantage-a360-resume-presentation";
+export const A360_CYBERSECURITY_ESTIMATE_EVENT = "advantage-a360-cybersecurity-estimate";
+export const A360_ENVIRONMENT_STEP = 2;
 
 /** Persist before showing the first slide, using the same project store as Recent Reports. */
-export function createA360Draft(discovery: A360ProspectDiscovery): Project {
+export function createA360Draft(discovery: A360ProspectDiscovery, startAtEnvironment = false): Project {
   const record = buildA360ConversationRecord({
     handoffId: createId("a360"), discovery, estimate: preliminaryA360Estimate(discovery),
     appointment: null, contactEmail: "", contactPhone: "",
   });
+  if (startAtEnvironment) record.presentationIndex = A360_ENVIRONMENT_STEP;
   return saveA360Draft(createA360ConversationProject(record));
 }
 

@@ -33,7 +33,11 @@ const generatorGroups = [
     { title: "Multi-Practice Technology Review", detail: "Combine completed reviews", href: "/generator/combined/", icon: <MultiPracticeIcon /> },
     cards["server-retirement"],
   ] },
-  { id: "prospects", title: "Prospects", cards: [cards["prospect-proposal"], cards["legacy-modernization"]] },
+  { id: "prospects", title: "Prospects", cards: [
+    cards["prospect-proposal"],
+    { title: "Advantage 360 Cybersecurity", detail: "Present managed security coverage", href: "/generator/cybersecurity/", icon: <A360ServiceIcon service="security" /> },
+    cards["legacy-modernization"],
+  ] },
   { id: "internal", title: "Internal", cards: [
     cards["inventory-report"],
     { title: "Internal TC Report", detail: "Prepare a consultant handoff", href: "/generator/internal/", icon: <ClipboardIcon /> },

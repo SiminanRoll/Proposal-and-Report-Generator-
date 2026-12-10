@@ -1,5 +1,7 @@
 # Unreleased
 
+- Add an Advantage 360 Cybersecurity presentation to the Prospects section. Review managed security coverage without a client report and continue into the A360 estimate with Cybersecurity selected.
+
 - Simplify Change of Ownership setup with PDF-first entry, a focused agreement review, and expandable service rows.
 
 - Give each Report Generator workflow a distinct icon and a full-width card title organized under Clients, Prospects, or Internal.
