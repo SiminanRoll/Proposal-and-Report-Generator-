@@ -243,14 +243,31 @@ async function verifyCybersecurityPresentation(browser) {
     await deck.getByRole("heading", { name: "Cybersecurity with Advantage 360", exact: true }).waitFor();
     await page.screenshot({ path: path.join(screenshotDirectory, "cybersecurity-overview.png") });
     await deck.getByRole("heading", { level: 1 }).press("ArrowRight");
-    await deck.getByRole("heading", { name: "AI-assisted detection" }).waitFor();
+    const detection = deck.getByRole("button", { name: "AI-assisted detection", exact: true });
+    await detection.waitFor();
+    await detection.press("Space");
+    assert.equal(await detection.getAttribute("aria-pressed"), "true");
+    assert.match(await deck.getByRole("status").filter({ hasText: /unexpected changes/ }).innerText(), /Analysts review/);
+    await page.screenshot({ path: path.join(screenshotDirectory, "cybersecurity-flip-cards.png") });
+    const monitoring = deck.getByRole("button", { name: "24/7 security monitoring", exact: true });
+    await monitoring.click();
+    assert.equal(await detection.getAttribute("aria-pressed"), "false");
+    assert.equal(await monitoring.getAttribute("aria-pressed"), "true");
+    await monitoring.click();
+    assert.equal(await monitoring.getAttribute("aria-pressed"), "false");
     const nav = deck.getByRole("navigation");
     await nav.getByRole("button", { name: "Email", exact: true }).click();
+    await deck.getByRole("button", { name: /Encrypted email/ }).click();
     await deck.getByRole("heading", { name: "Encrypted email" }).waitFor();
+    await page.screenshot({ path: path.join(screenshotDirectory, "cybersecurity-email.png") });
     await nav.getByRole("button", { name: "Training", exact: true }).click();
+    await deck.getByText(/vendor emails with new bank details/).waitFor();
+    await deck.getByRole("button", { name: "Verify", exact: true }).click();
     await deck.getByRole("heading", { name: "Verify", exact: true }).waitFor();
+    await page.screenshot({ path: path.join(screenshotDirectory, "cybersecurity-training.png") });
     await nav.getByRole("button", { name: "Network", exact: true }).click();
     for (const name of ["Managed firewall", "Secure Wi-Fi access points", "Smart switches"]) {
+      await deck.getByRole("button", { name: new RegExp(name) }).click();
       await deck.getByRole("heading", { name }).waitFor();
     }
     await page.screenshot({ path: path.join(screenshotDirectory, "cybersecurity-network.png") });
@@ -258,6 +275,11 @@ async function verifyCybersecurityPresentation(browser) {
     await page.screenshot({ path: path.join(screenshotDirectory, "cybersecurity-mobile.png") });
     assert.ok(await deck.evaluate(el => Array.from(el.querySelectorAll("header, footer, article"))
       .every(region => region.scrollWidth <= region.clientWidth + 1)));
+    for (const slide of ["Devices", "Email", "Training", "Quote"]) {
+      await nav.getByRole("button", { name: slide, exact: true }).click();
+      assert.ok(await deck.evaluate(el => [...el.querySelectorAll("article, header, footer")]
+        .every(region => region.scrollWidth <= region.clientWidth + 1)), slide + " fits a narrow screen");
+    }
     const savedProjects = () => page.evaluate(key => localStorage.getItem(key), projectKey);
     assert.equal(await savedProjects(), null, "browsing the deck requires no saved prospect or source files");
     await nav.getByRole("button", { name: "Quote", exact: true }).click();

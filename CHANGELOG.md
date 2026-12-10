@@ -1,5 +1,7 @@
 # Unreleased
 
+- Give the Advantage 360 Cybersecurity presentation distinct slide layouts, keyboard-accessible flip cards, a phishing practice scenario and an interactive network equipment diagram.
+
 - Add an Advantage 360 Cybersecurity presentation to the Prospects section. Review managed security coverage without a client report and continue into the A360 estimate with Cybersecurity selected.
 
 - Simplify Change of Ownership setup with PDF-first entry, a focused agreement review, and expandable service rows.
