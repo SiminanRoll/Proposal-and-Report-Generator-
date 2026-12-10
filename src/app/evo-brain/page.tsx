@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { EvoConnectPanel, type ConnectRequest } from "./connect-panel";
 import "./evo-brain.css";
 import { EvoNeuralMap } from "./neural-map";
 import { EVO_DOMAINS, domainInfo } from "./domain-info";
@@ -162,6 +163,18 @@ export default function EvoBrain() {
   const [selectedAsset,setSelectedAsset] = useState<string|null>(null);
   const [systemProject,setSystemProject] = useState("All");
   const [assetFilter,setAssetFilter] = useState("All");
+  const [connectOpen,setConnectOpen] = useState(false);
+  const connectRequest: ConnectRequest = useCallback(async (method,id,label) => {
+    if(!session?.access_token) throw new Error("Sign in again to manage devices.");
+    if(id && !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Invalid device.");
+    const res=await fetch(url+"/functions/v1/evo-connect/devices"+(id?"/"+encodeURIComponent(id):""),{
+      method,headers:headers(session.access_token),cache:"no-store",
+      body:method==="POST"?JSON.stringify({label}):undefined
+    });
+    const data=await res.json();
+    if(!res.ok) throw new Error(res.status===401?"Sign in again to manage devices.":res.status===409?"Revoke an existing device first.":"EVO Connect could not complete this request.");
+    return data;
+  },[session?.access_token]);
 
   async function load(token: string) {
     const auth=await fetch(url+"/auth/v1/user",{headers:headers(token),cache:"no-store"});
@@ -241,7 +254,7 @@ export default function EvoBrain() {
   }
   async function signOut(){
     const s=session;localStorage.removeItem(storageKey);setSession(null);setEntries([]);
-    setSelected(null);setSelectedAsset(null);setView("skills");setSystemProject("All");setAssetFilter("All");setBranch("All");setQuery("");setStatus("Signed out");
+    setConnectOpen(false);setSelected(null);setSelectedAsset(null);setView("skills");setSystemProject("All");setAssetFilter("All");setBranch("All");setQuery("");setStatus("Signed out");
     if(s)await fetch(url+"/auth/v1/logout",{method:"POST",headers:headers(s.access_token)}).catch(()=>{});
   }
   const lastUpdate=entries.reduce((latest,item)=>item.updated_at&&item.updated_at>latest?item.updated_at:latest,"");
@@ -287,7 +300,7 @@ export default function EvoBrain() {
       requestAnimationFrame(()=>document.getElementById("evo-asset-inspector")?.scrollIntoView({behavior:"smooth",block:"start"}));
   };
 
-  return <main className="evo-root" data-evo-release="EVO-030">
+  return <main className="evo-root" data-evo-release="EVO-031">
     <header className="evo-top">
       <div className="evo-top-inner">
         <div className="evo-wordmark"><div className="evo-symbol" aria-hidden="true"><span>✳</span></div>
@@ -332,8 +345,10 @@ export default function EvoBrain() {
           <button type="button" className={view==="skills"?"active":""} aria-pressed={view==="skills"} onClick={()=>setView("skills")}>✳ <span>Skills</span></button>
           <button type="button" className={view==="systems"?"active":""} aria-pressed={view==="systems"} onClick={()=>setView("systems")}>⌘ <span>Systems map</span></button>
         </div>
+        <button type="button" className="evo-connect-toggle" aria-expanded={connectOpen} aria-controls="evo-connect-panel" onClick={()=>setConnectOpen(open=>!open)}>↗ <span>Connect Siri</span></button>
         <span className="evo-explorer-subtext">{view==="systems"?uniqueAssets(entries).length+" named assets across "+new Set(uniqueAssets(entries).map(a=>a.project)).size+" projects":counts.skills+" skills in "+counts.domains+" categories"}</span>
       </div>
+      {connectOpen && <EvoConnectPanel request={connectRequest} onClose={()=>setConnectOpen(false)}/>}
       <div className="evo-atlas-workspace">
         {view==="systems" ? <>
           <EvoSystemsMap entries={entries} project={systemProject} selectedSkill={selected} selectedAsset={selectedAsset}
