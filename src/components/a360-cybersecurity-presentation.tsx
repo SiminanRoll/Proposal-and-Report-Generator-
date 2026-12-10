@@ -23,9 +23,9 @@ const slides = [
     title: "Spot unusual activity early",
     intro: "A suspicious program can look ordinary at first. Endpoint protection watches what it does, and security analysts can investigate when the activity looks concerning.",
     points: [
-      { icon: "workstations", title: "Managed endpoint protection", detail: "Managed antivirus and endpoint detection and response (EDR) monitor covered workstations. Routine updates close known gaps." },
-      { icon: "security", title: "AI-assisted detection", detail: "Detection tools can use AI to identify patterns worth investigating, such as unexpected changes across many files. Analysts review suspicious activity in context." },
-      { icon: "support", title: "24/7 security monitoring", detail: "Security monitoring and human threat response are part of the managed service. We review what’s covered and who to contact during an incident." },
+      { icon: "workstations", title: "Managed endpoint protection", lead: "Watch what a program does.", detail: "Managed antivirus and endpoint detection and response (EDR) monitor covered workstations. Routine updates close known gaps." },
+      { icon: "security", title: "AI-assisted detection", lead: "Surface unusual patterns.", detail: "Detection tools can use AI to flag a pattern such as unexpected changes to many files. Analysts review the activity in context." },
+      { icon: "support", title: "24/7 security monitoring", lead: "Put people behind the alerts.", detail: "Security monitoring and human threat response are part of the managed service. We'll review what's covered and who to contact during an incident." },
     ],
     question: "If a computer starts behaving strangely after hours, who sees it and who responds?",
   },
@@ -74,6 +74,64 @@ const slides = [
   },
 ] as const;
 
+type Point = (typeof slides)[number]["points"][number];
+
+function PointIcon({ icon }: { icon: Point["icon"] }) {
+  return <span className={styles.icon}><A360ServiceIcon service={icon} /></span>;
+}
+
+function DeviceCards({ points }: { points: (typeof slides)[1]["points"] }) {
+  const [flipped, setFlipped] = useState<string | null>(null);
+  return <div className={styles.flipGrid}>
+    {points.map(({ icon, title, lead, detail }) => {
+      const open = flipped === title;
+      return <div className={styles.flipWrapper} key={title}>
+        <button type="button" className={styles.flipCard} aria-label={title} aria-pressed={open}
+          onClick={() => setFlipped(open ? null : title)}>
+          <span className={styles.flipInner}>
+            <span className={styles.front} aria-hidden={open}>
+              <PointIcon icon={icon} />
+              <strong>{title}</strong>
+              <span>{lead}</span>
+              <small>See how it works <span aria-hidden="true">↻</span></small>
+            </span>
+            <span className={styles.back} aria-hidden={!open}>
+              <strong>{title}</strong>
+              <span>{detail}</span>
+              <small>Back <span aria-hidden="true">↻</span></small>
+            </span>
+          </span>
+        </button>
+        <span className={styles.srOnly} role="status">{open ? detail : ""}</span>
+      </div>;
+    })}
+  </div>;
+}
+
+function TopicExplorer({ kind, points }: { kind: "email" | "training" | "network"; points: readonly Point[] }) {
+  const [selected, setSelected] = useState(0);
+  const point = points[selected];
+  const notes = kind === "email" ? ["Incoming messages", "Account access", "Outgoing messages"]
+    : kind === "network" ? ["Internet edge", "Wireless", "Wired"] : null;
+
+  return <div className={styles.explorer} data-kind={kind}>
+    {kind === "training" && <div className={styles.scenario}>
+      <span>Practice scenario</span>
+      <p>A familiar vendor emails with new bank details and asks you to pay today.</p>
+    </div>}
+    <div className={styles.choices} role="group" aria-label={`${kind === "training" ? "Practice" : kind === "email" ? "Email" : "Network"} topics`}>
+      {points.map(({ icon, title }, position) => <button key={title} type="button" aria-pressed={position === selected} onClick={() => setSelected(position)}>
+        <PointIcon icon={icon} />
+        <span>{notes && <small>{notes[position]}</small>}{title}</span>
+      </button>)}
+    </div>
+    <div className={styles.detail} aria-live="polite">
+      {kind !== "training" && <PointIcon icon={point.icon} />}
+      <div><h2>{point.title}</h2><p>{point.detail}</p></div>
+    </div>
+  </div>;
+}
+
 export function A360CybersecurityPresentation() {
   const [index, setIndex] = useState(0);
   const stage = useRef<HTMLElement>(null);
@@ -107,19 +165,25 @@ export function A360CybersecurityPresentation() {
       </nav>
       <Link className={styles.close} href="/generator/">Close</Link>
     </header>
-    <article ref={stage} className={styles.stage}>
-      <div className={styles.slide} key={slide.tab} aria-live="polite">
-        {index > 0 && <p className={styles.eyebrow}>{slide.tab}</p>}
-        <h1 ref={heading} tabIndex={-1}>{slide.title}</h1>
-        <p className={styles.intro}>{slide.intro}</p>
-        <div className={styles.points}>
-          {slide.points.map(({ icon, title, detail }) => <section key={title}>
-            <span className={styles.icon}><A360ServiceIcon service={icon} /></span>
-            <h2>{title}</h2><p>{detail}</p>
-          </section>)}
+    <article ref={stage} className={styles.stage} data-slide={slide.tab.toLowerCase()}>
+      <div className={styles.slide} key={slide.tab}>
+        <div className={styles.lead}>
+          {index > 0 && <p className={styles.eyebrow}>{slide.tab}</p>}
+          <h1 ref={heading} tabIndex={-1}>{slide.title}</h1>
+          <p className={styles.intro}>{slide.intro}</p>
+          {last && <button className={styles.quote} type="button" onClick={() => window.dispatchEvent(new Event(A360_CYBERSECURITY_ESTIMATE_EVENT))}>Start an A360 estimate <span aria-hidden="true">→</span></button>}
         </div>
+        {(slide.tab === "Overview" || slide.tab === "Quote") && <div className={styles.stack}>
+          {slide.points.map(({ icon, title, detail }) => <section key={title}>
+            <PointIcon icon={icon} />
+            <div><h2>{title}</h2><p>{detail}</p></div>
+          </section>)}
+        </div>}
+        {slide.tab === "Devices" && <DeviceCards points={slide.points} />}
+        {slide.tab === "Email" && <TopicExplorer kind="email" points={slide.points} />}
+        {slide.tab === "Training" && <TopicExplorer kind="training" points={slide.points} />}
+        {slide.tab === "Network" && <TopicExplorer kind="network" points={slide.points} />}
         {"question" in slide && <p className={styles.question}>{slide.question}</p>}
-        {last && <button className={styles.quote} type="button" onClick={() => window.dispatchEvent(new Event(A360_CYBERSECURITY_ESTIMATE_EVENT))}>Start an A360 estimate <span aria-hidden="true">→</span></button>}
       </div>
     </article>
     <footer className={styles.footer}>
