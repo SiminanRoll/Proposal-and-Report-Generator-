@@ -304,3 +304,28 @@ button.evo-asset-pill:hover,button.evo-asset-pill:focus-visible{border-color:#83
 }
 
 .evo-asset-real-url em{font-style:normal;font-size:11px;color:#aebcd0;font-weight:650}
+
+.evo-connect-toggle,.evo-connect-panel button{cursor:pointer;border:1px solid #405c79;border-radius:10px;background:#1a3450;color:#ecf6ff;padding:9px 14px;font-size:12px!important;font-weight:700}
+.evo-connect-toggle:hover,.evo-connect-panel button:hover{background:#244766}
+.evo-connect-panel{margin:12px 0 20px;padding:22px;border:1px solid #365773;border-radius:18px;background:#0f2137;color:#dceafa;min-width:0}
+.evo-connect-heading{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;margin-bottom:18px}
+.evo-connect-heading h2{font-size:24px;margin:5px 0}.evo-connect-heading p{font-size:13px;color:#a8bfd7;margin:0;max-width:650px}
+.evo-connect-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.evo-connect-card{padding:18px;background:#0b192c;border:1px solid #263d57;border-radius:13px;min-width:0}
+.evo-connect-card h3{font-size:15px;margin:0 0 10px;color:#edf6ff}
+.evo-connect-card h3:not(:first-child){margin-top:18px}.evo-connect-card p,.evo-connect-card li{font-size:12px;line-height:1.65;color:#b5c8df}
+.evo-connect-card ol{padding-left:20px;margin:8px 0}.evo-connect-card label{display:block;font-size:12px;margin:10px 0 5px}
+.evo-connect-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.evo-connect-actions input{flex:1;min-width:110px;background:#11253c;border:1px solid #42617e;border-radius:9px;padding:10px;color:#ecf6ff;font-size:14px}
+.evo-connect-panel button:disabled{opacity:.45;cursor:not-allowed}
+.evo-connect-panel .evo-connect-secondary{background:transparent;color:#c0d6ec;border-color:#314b65}
+.evo-connect-secret{border:1px solid #537c65;background:#132e35;border-radius:11px;padding:14px;margin:14px 0}
+.evo-connect-secret .evo-connect-secondary{margin:6px 0}
+.evo-connect-code{display:block;overflow-wrap:anywhere;white-space:normal;background:#0a1423;padding:10px;margin:8px 0;border-radius:8px;color:#d6e5f6;font-size:11px}
+.evo-connect-devices{list-style:none;padding:0;margin:0;display:grid;gap:7px}
+.evo-connect-devices li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #253c56}
+.evo-connect-devices li strong,.evo-connect-devices li small{display:block;overflow-wrap:anywhere}.evo-connect-devices li small{color:#91a9c4;font-size:11px}
+.evo-connect-note{border-top:1px solid #263d57;padding-top:10px}
+.evo-connect-notice{margin:14px 0 0;color:#a8e7c4;font-size:12px}
+@media(max-width:800px){.evo-connect-grid{grid-template-columns:1fr}.evo-connect-panel{padding:14px}.evo-connect-card{padding:14px}.evo-connect-toggle{min-height:38px}.evo-connect-heading h2{font-size:21px}}
+@media(max-width:580px){.evo-connect-toggle{width:100%}.evo-connect-heading{gap:8px}.evo-connect-actions input{width:100%;flex-basis:100%}}

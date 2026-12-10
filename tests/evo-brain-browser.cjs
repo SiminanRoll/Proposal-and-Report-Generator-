@@ -143,10 +143,12 @@ attachAssets("boom-automatic","evo-source","boom-domain");
 
 
 async function mockSupabase(page) {
+  let paired=false, revoked=false;
+  const testDevice=()=>({id:"12345678-1234-1234-1234-123456789013",label:"Patric\u0027s iPhone",created_at:"2026-12-10T00:00:00Z",expires_at:"2099-12-10T00:00:00Z",revoked_at:revoked?"2026-12-10T01:00:00Z":null});
   await page.route("https://cqhqbucjzgijhskupnlw.supabase.co/**", async (route) => {
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
-    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, apikey, content-type", "access-control-allow-methods": "GET, POST, OPTIONS" };
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, apikey, content-type", "access-control-allow-methods": "GET, POST, DELETE, OPTIONS" };
     if (request.method() === "OPTIONS") { await route.fulfill({ status:204, headers:cors }); return; }
     let value, status = 200;
     if (pathname === "/auth/v1/token") {
@@ -155,6 +157,11 @@ async function mockSupabase(page) {
       value = { id:"fixture-user", email:"Patricb@live.com" };
     } else if (pathname === "/rest/v1/evo_brain_entries") {
       value = allEntries;
+    } else if (pathname.startsWith("/functions/v1/evo-connect/devices")) {
+      assert.equal(request.headers().authorization,"Bearer fixture-access","device management requires the signed-in owner token");
+      if(request.method()==="POST"){assert.equal(request.postDataJSON().label,"Patric's iPhone");paired=true;value={device:testDevice(),token:"evc_"+"a".repeat(64)};status=201;}
+      else if(request.method()==="DELETE"){assert(pathname.endsWith(testDevice().id));revoked=true;value={revoked:true};}
+      else value={devices:paired?[testDevice()]:[]};
     } else if (pathname === "/auth/v1/logout") {
       value = {};
     } else {
@@ -180,7 +187,7 @@ async function mockSupabase(page) {
     await page.getByLabel("Password").fill("browser-test-only");
     await page.getByRole("button", { name:"Enter EVO Brain", exact:true }).click();
     await page.locator(".evo-neural-svg").waitFor();
-    assert.equal(await page.locator("main.evo-root").getAttribute("data-evo-release"),"EVO-030","the private EVO entrypoint displays a testable release marker");
+    assert.equal(await page.locator("main.evo-root").getAttribute("data-evo-release"),"EVO-031","the private EVO entrypoint displays a testable release marker");
     assert.equal(await page.locator('a[href="/"]').count(),0,"EVO must not navigate back to Client Compass");
     assert.match((await page.locator(".evo-context-strip").innerText()).replace(/\s+/g," "),/32 skills.*7 domains/,"compact status counts the representative catalog and all seven domains");
     assert.match(await page.locator("#evo-skill-inspector h3").innerText(),/7 worlds of knowledge/,"overview copy matches the seven domain choices");
@@ -188,6 +195,19 @@ async function mockSupabase(page) {
     assert.equal(await page.getByText("Knowledge, connected.").count(),0,"wasteful hero wording removed");
     const mapTop = await page.locator(".evo-atlas-workspace").boundingBox();
     assert(mapTop && mapTop.y<240,"explorer begins close to page header, not below a large hero");
+    await page.getByRole("button",{name:"Connect Siri"}).click();
+    await page.getByText("No paired devices yet.").waitFor();
+    await page.getByRole("button",{name:"Pair device"}).click();
+    await page.getByRole("button",{name:"Reveal credential"}).click();
+    assert.equal(await page.getByTestId("evo-connect-credential").innerText(),"Bearer evc_"+"a".repeat(64));
+    assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes("evc_")),false,"one-time credential is not persisted");
+    await page.getByRole("button",{name:"Close",exact:true}).click();
+    assert.equal(await page.getByTestId("evo-connect-credential").count(),0);
+    await page.getByRole("button",{name:"Connect Siri"}).click();
+    await page.getByRole("button",{name:"Revoke Patric's iPhone"}).click();
+    await page.getByText("Device access revoked.").waitFor();
+    assert.equal(await page.getByRole("button",{name:"Revoke Patric's iPhone"}).count(),0);
+    await page.getByRole("button",{name:"Close",exact:true}).click();
     const mapPane=page.locator(".evo-neural-scroll");
     const svg=page.locator(".evo-neural-svg");
     const paneWidth=await mapPane.evaluate(element=>element.clientWidth);
@@ -378,6 +398,10 @@ async function mockSupabase(page) {
     await mobile.locator(".evo-neural-svg").waitFor();
     await mobile.waitForFunction(()=>document.querySelector(".evo-zoom-controls output")?.textContent?.includes("200%"));
     assert.equal((await mobile.locator(".evo-zoom-controls output").innerText()).trim(),"200%","mobile starts at readable magnification");
+    await mobile.getByRole("button",{name:"Connect Siri"}).click();
+    await mobile.getByText("No paired devices yet.").waitFor();
+    assert(await mobile.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)<=2,"mobile Connect panel fits viewport");
+    await mobile.getByRole("button",{name:"Close",exact:true}).click();
     const scroll=await mobile.locator(".evo-neural-scroll").boundingBox();
     assert(scroll && scroll.width<=390,"mobile map scrolls internally, not outside the viewport");
     const overflow=await mobile.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);

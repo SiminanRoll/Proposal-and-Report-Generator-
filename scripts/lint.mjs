@@ -36,7 +36,7 @@ for (const file of files.sort()) {
       && source.includes('const url="https://cqhqbucjzgijhskupnlw.supabase.co"')
       && !/\b(?:XMLHttpRequest|WebSocket)\s*\(/.test(source)
       && [...source.matchAll(/\bfetch\s*\(\s*([^,\n]+)/g)].every((match) =>
-        /^url\s*\+\s*"\/(?:auth\/v1\/(?:user|token\?grant_type=(?:password|refresh_token)|logout)|rest\/v1\/evo_brain_entries\?select=)/.test(match[1]));
+        /^url\s*\+\s*"\/(?:auth\/v1\/(?:user|token\?grant_type=(?:password|refresh_token)|logout)|rest\/v1\/evo_brain_entries\?select=|functions\/v1\/evo-connect\/devices")/.test(match[1]));
     const approvedOta = file === "src/app/ota-tracker/logic.ts"
       && source.includes('OTA_SHARED_SUPABASE_URL = "https://cqhqbucjzgijhskupnlw.supabase.co"')
       && !/\b(?:XMLHttpRequest|WebSocket)\s*\(/.test(source)
