@@ -53,7 +53,7 @@ function fixture(changes = {}) {
 }
 
 function staticServer() {
-  const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2" };
+  const mime = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2" };
   return http.createServer((request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
     const file = path.resolve(staticDirectory, "." + pathname);
@@ -339,7 +339,10 @@ Monthly agreement</pre>`);
     const downloadPdf = page.getByRole("button", { name: "Download client PDF", exact: true });
     assert.equal(await present.isEnabled(), true, "the proposal is optional");
     await page.getByLabel("Proposal PDF").setInputFiles({ name: "sample-proposal.pdf", mimeType: "application/pdf", buffer: pdf });
-    await page.getByText("Proposal imported. Review the extracted terms below.", { exact: true }).waitFor();
+    const imported = page.getByText("Proposal imported. Review the extracted terms below.", { exact: true });
+    const failure = page.getByRole("alert").filter({ hasText: /PDF|worker|module|proposal/i });
+    await imported.or(failure).waitFor();
+    if (await failure.count()) throw new Error("Synthetic proposal import failed: " + await failure.first().innerText());
     assert.equal(await page.getByLabel("Monthly total").inputValue(), "500.00");
     assert.equal(await page.getByLabel("Hourly labor rate").inputValue(), "125");
     assert.equal(await page.getByLabel("One-time total").inputValue(), "");
