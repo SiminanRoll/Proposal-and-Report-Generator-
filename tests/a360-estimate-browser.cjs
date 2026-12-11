@@ -390,6 +390,7 @@ Monthly agreement</pre>`);
   const report = [];
   try {
     browser = await chromium.launch({ headless: true });
+    if (!baseline) await verifyCybersecurityFocus(browser);
     const cases = [
       { name: "desktop-1440", viewport: { width: 1440, height: 900 } },
       { name: "laptop-1366", viewport: { width: 1366, height: 768 } },
@@ -455,7 +456,6 @@ Monthly agreement</pre>`);
     }
     if (!baseline) {
       await verifyCybersecurityPresentation(browser);
-      await verifyCybersecurityFocus(browser);
       for (const item of cases.filter((item) => ["desktop-1440", "long-software", "unknown-server"].includes(item.name))) await verifyPdf(browser, item);
     }
   } finally {

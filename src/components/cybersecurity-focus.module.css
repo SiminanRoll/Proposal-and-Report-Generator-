@@ -34,7 +34,7 @@
 .actions { padding: 7px 0; }
 .actions > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .actions [role="alert"] { color: #9d352f; }
-.overlay { z-index: 1000; }
+.overlay { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
 .overlay h1 { overflow-wrap: anywhere; }
 .overlay article p { white-space: pre-line; overflow-wrap: anywhere; }
 .recipient { color: #90dfcd; margin: 10px 0 0; }

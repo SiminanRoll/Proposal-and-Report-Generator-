@@ -39,10 +39,17 @@ export function CybersecurityFocusDeck({ company, contact, data, onClose }: {
   company: string; contact: string; data: CybersecurityFocus; onClose: () => void;
 }) {
   const [index, setIndex] = useState(0);
+  const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const slides = focusSlides(data, company);
   const slide = slides[index];
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
 
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -53,9 +60,9 @@ export function CybersecurityFocusDeck({ company, contact, data, onClose }: {
     stage.current?.scrollTo({ top: 0 });
   }
 
-  return <section className={`${deckStyles.deck} ${styles.overlay}`} role="dialog" aria-modal="true" aria-label="Cybersecurity Focus presentation"
+  return <dialog ref={dialog} className={`${deckStyles.deck} ${styles.overlay}`} aria-label="Cybersecurity Focus presentation"
+    onCancel={event => { event.preventDefault(); onClose(); }}
     onKeyDown={event => {
-      if (event.key === "Escape") onClose();
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
         navigate(index + (event.key === "ArrowRight" ? 1 : -1));
@@ -90,5 +97,5 @@ export function CybersecurityFocusDeck({ company, contact, data, onClose }: {
         <button type="button" disabled={index === slides.length - 1} onClick={() => navigate(index + 1)}>Next →</button>
       </div>
     </footer>
-  </section>;
+  </dialog>;
 }
