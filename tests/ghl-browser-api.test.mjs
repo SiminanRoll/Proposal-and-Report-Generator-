@@ -329,3 +329,15 @@ test("outreach rejects cross-location conversations before requesting their mess
   } });
   await assert.rejects(() => api.readOutreach(contactId), /unexpected conversation data/);
 });
+
+test("outreach authorization errors identify read scopes without asking for task-write access", async () => {
+  for (const status of [401, 403]) {
+    const api = createGhlBrowserApi({ ...apiConfig, request: async () => json({}, status) });
+    await assert.rejects(() => api.readOutreach("contact-0001"), (error) => {
+      assert.equal(error.status, status);
+      assert.match(error.message, /conversations\.readonly and conversations\/message\.readonly/);
+      assert.doesNotMatch(error.message, /contacts\.write/);
+      return true;
+    });
+  }
+});

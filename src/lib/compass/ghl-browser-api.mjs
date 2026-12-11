@@ -38,14 +38,15 @@ export function parseLocalSettings(value) {
 export class GhlApiHttpError extends Error {
   constructor(status, method, path) {
     const isWrite = method === "POST" && /^\/contacts\/[^/]+\/tasks$/.test(path);
-    const action = isWrite ? "task action" : "read request";
     const isOutreach = path.startsWith("/conversations/");
+    const action = isWrite ? "task action" : isOutreach ? "outreach read" : "read request";
+    const scope = isOutreach ? "conversations.readonly and conversations/message.readonly" :
+      isWrite ? "contacts.write" : path.startsWith("/businesses/") ? "businesses.readonly" : "contacts.readonly";
     const reason =
-      status === 401 ? "401 Unauthorized. Check whether your saved Private Integration token is valid for this sub-account, and enable the contacts.write scope for task creation." :
-      status === 403 && isOutreach ? "403 Forbidden. Outreach requires conversations.readonly and conversations/message.readonly." :
-      status === 403 ? "403 Forbidden. Check that your Private Integration has contacts.write permission." :
+      status === 401 ? "401 Unauthorized. Check the Private Integration token and sub-account, and verify " + scope + " access." :
+      status === 403 ? "403 Forbidden. Verify " + scope + " access for the Private Integration." :
       status === 429 ? "429 Rate limited. Retry after the limit clears." :
-      "HTTP " + status + ". Check the contact and task details.";
+      "HTTP " + status + ". Check the contact and connection.";
     super("GHL rejected the " + action + " (" + reason + ")");
     this.name = "GhlApiHttpError";
     this.status = status;

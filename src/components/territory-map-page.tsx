@@ -438,7 +438,7 @@ function MapClientList({ scope, dataset, metric, criteria, mapMetricsByClient, o
       <div className="territory-client-review-tools"><label><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search clients" /></label><span>{metric === "clients" ? "Clients" : metric === "need" ? "Need" : "Value"} view</span><ListViewSettings view={view} /></div>
       <div className="client-selection-toolbar list-view-toolbar" style={{ padding: "10px 18px" }}>
         <button type="button" className="client-selection-action" disabled={!rows.length} onClick={() => setSelectedIds(allShownSelected ? selectedIds.filter((id) => !rows.some((row) => row.client.id === id)) : [...new Set([...selectedIds, ...rows.map((row) => row.client.id)])])}>{allShownSelected ? "Clear shown" : "Select all shown"}</button>
-        <button type="button" className="client-selection-action" disabled={ghl.checking || !rows.length} onClick={() => void ghl.refresh(rows.map(({ client }) => client.id))}>{ghl.checking ? "Checking GHL…" : "Refresh GHL outreach"}</button>
+        <button type="button" className="client-selection-action" disabled={ghl.checking || !rows.length} onClick={() => void ghl.refresh(rows.map(({ client }) => ({ clientId: client.id, companyName: client.name })))}>{ghl.checking ? "Checking GHL…" : "Refresh GHL outreach"}</button>
         <small role="status">{ghl.note}</small>
         {selectedIds.length > 0 && <>
           <small>{selectedIds.length} selected</small>
