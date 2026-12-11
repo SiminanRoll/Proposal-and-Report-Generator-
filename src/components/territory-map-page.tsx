@@ -79,7 +79,7 @@ const MAP_COLUMNS: readonly ListViewColumn<MapColumnKey>[] = [
   { key: "health", label: "Need", description: "Replace Now · Plan Soon · Current", defaultWidth: 135, minWidth: 110, maxWidth: 195 },
   { key: "value", label: "Value", description: "Estimated project need", defaultWidth: 120, minWidth: 100, maxWidth: 190 },
   { key: "review", label: "Last review", description: "Most recent account review", defaultWidth: 130, minWidth: 110, maxWidth: 210 },
-  { key: "outreach", label: "Last GHL outreach", description: "Latest outbound email, call, or text for the linked contact", defaultWidth: 200, minWidth: 150, maxWidth: 360 },
+  { key: "outreach", label: "Last GHL outreach", description: "Latest outbound email, call, or text for the linked contact", defaultWidth: 200, minWidth: 150, maxWidth: 360, showWhenAdded: true },
   { key: "salesActivity", label: "Last sales activity", description: "Latest completed TC sales activity", defaultWidth: 145, minWidth: 120, maxWidth: 220 },
   { key: "tc", label: "TC", description: "TC tied to latest sales activity", defaultWidth: 140, minWidth: 100, maxWidth: 240 },
   { key: "quote", label: "Last quote", description: "Most recent quote", defaultWidth: 125, minWidth: 105, maxWidth: 200, defaultVisible: false },

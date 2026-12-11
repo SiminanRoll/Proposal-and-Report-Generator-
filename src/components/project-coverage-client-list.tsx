@@ -28,7 +28,7 @@ const PROJECT_COVERAGE_COLUMNS: readonly ListViewColumn<ColumnKey>[] = [
   { key: "assets", label: "Assets", description: "Managed device count", defaultWidth: 82, minWidth: 70, maxWidth: 140, defaultVisible: false },
   { key: "estimate", label: "Est. need", description: "Estimated project need", defaultWidth: 118, minWidth: 100, maxWidth: 190 },
   { key: "review", label: "Last review", description: "Most recent account review", defaultWidth: 130, minWidth: 110, maxWidth: 210 },
-  { key: "outreach", label: "Last GHL outreach", description: "Latest outbound email, call, or text for the linked contact", defaultWidth: 200, minWidth: 150, maxWidth: 360 },
+  { key: "outreach", label: "Last GHL outreach", description: "Latest outbound email, call, or text for the linked contact", defaultWidth: 200, minWidth: 150, maxWidth: 360, showWhenAdded: true },
   { key: "salesActivity", label: "Last sales activity", description: "Latest TC sales activity", defaultWidth: 142, minWidth: 120, maxWidth: 220 },
   { key: "tc", label: "TC", description: "TC tied to latest sales activity", defaultWidth: 135, minWidth: 100, maxWidth: 240 },
   { key: "quote", label: "Last quote", description: "Most recent quote", defaultWidth: 125, minWidth: 105, maxWidth: 200 },

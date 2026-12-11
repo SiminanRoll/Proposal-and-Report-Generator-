@@ -11,6 +11,7 @@ export interface ListViewColumn<K extends string> {
   minWidth?: number;
   maxWidth?: number;
   defaultVisible?: boolean;
+  showWhenAdded?: boolean;
   required?: boolean;
 }
 
@@ -55,7 +56,8 @@ export function useListViewPreferences<K extends string>(scope: string, columns:
         const nextOrder = [...validOrder, ...keys.filter((key) => !validOrder.includes(key))];
         const validVisible = Array.isArray(parsed.visible) ? parsed.visible.filter((key): key is K => typeof key === "string" && byKey.has(key as K)) : [];
         const required = columns.filter((column) => column.required).map((column) => column.key);
-        const nextVisible = validVisible.length ? [...new Set([...validVisible, ...required])] : defaults.visible;
+        const addedVisible = columns.filter((column) => column.showWhenAdded && !validOrder.includes(column.key)).map((column) => column.key);
+        const nextVisible = validVisible.length ? [...new Set([...validVisible, ...required, ...addedVisible])] : defaults.visible;
         const nextWidths = { ...defaults.widths };
         for (const key of keys) {
           const column = byKey.get(key)!;
