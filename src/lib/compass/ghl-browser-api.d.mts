@@ -20,6 +20,21 @@ export function isGhlId(value: unknown): value is string;
 export function normalizedGhlName(value: unknown): string;
 export function parseLocalSettings(value: unknown): GhlLocalCredentials | null;
 
+export interface GhlContactMatch {
+  id: string;
+  companyName: string;
+  displayName: string;
+  email: string;
+}
+
+export interface GhlContactRecord {
+  id: string;
+  locationId: string;
+  companyName?: string;
+  businessName?: string;
+  businessId?: string | null;
+}
+
 export interface GhlBrowserClient {
   listBusinesses(): Promise<Array<{ businessId: string; name: string }>>;
   readBusiness(businessId: string): Promise<{
@@ -29,20 +44,15 @@ export interface GhlBrowserClient {
     contacts: Array<{ id: string; locationId: string; businessId?: string | null }>;
     count: number;
   }>;
-  findCompanyContacts(companyName: string): Promise<Array<{
-    id: string;
-    companyName: string;
-    displayName: string;
-    email: string;
-  }>>;
-  readContact(contactId: string): Promise<{
-    id: string;
-    locationId: string;
-    companyName?: string;
-    businessName?: string;
-  }>;
+  findCompanyContacts(companyName: string): Promise<GhlContactMatch[]>;
+  searchContacts(query: string): Promise<{ contacts: GhlContactMatch[]; hasMore: boolean }>;
+  readContact(contactId: string): Promise<GhlContactRecord>;
   verifyCompanyContact(contactId: string, companyName: string): Promise<{
-    contact: { id: string; locationId: string; companyName?: string; businessName?: string };
+    contact: GhlContactRecord;
+    tasks: GhlContactTaskRecord[];
+  }>;
+  verifyContactLink(contactId: string, businessId?: string): Promise<{
+    contact: GhlContactRecord;
     tasks: GhlContactTaskRecord[];
   }>;
   readContactTasks(contactId: string): Promise<{ tasks: GhlContactTaskRecord[] }>;
