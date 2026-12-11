@@ -52,6 +52,26 @@ export class GhlApiHttpError extends Error {
   }
 }
 
+function describeContact(contact, companyName = contact.companyName || contact.businessName || "") {
+  return {
+    id: contact.id,
+    companyName,
+    displayName: [contact.firstName, contact.lastName].filter(Boolean).join(" ") ||
+      contact.contactName || contact.email || contact.id,
+    email: typeof contact.email === "string" ? contact.email : "",
+  };
+}
+
+async function readVerifiedTasks(api, contactId) {
+  const response = await api.readContactTasks(contactId);
+  if (!Array.isArray(response?.tasks) ||
+      response.tasks.some((task) => !isGhlId(task?.id) ||
+        task.contactId !== contactId || typeof task.title !== "string")) {
+    throw new Error("GHL task readback is incomplete. No new task will be created.");
+  }
+  return response.tasks;
+}
+
 export function createGhlBrowserApi({ token, locationId, request = globalThis.fetch }) {
   if (typeof token !== "string" || token.length < 20 || !isGhlId(locationId) ||
       typeof request !== "function") throw new Error("Configure a local GHL token and location ID.");
@@ -141,7 +161,7 @@ export function createGhlBrowserApi({ token, locationId, request = globalThis.fe
         },
       });
       if (!Array.isArray(result?.contacts) || !Number.isSafeInteger(result?.total) ||
-          result.total > 100 || result.total < 0)
+          result.total > 100 || result.total !== result.contacts.length)
         throw new Error("GHL's company contact search was incomplete. Open the contact in GHL.");
       const matches = result.contacts.filter((contact) =>
         isGhlId(contact?.id) && contact.locationId === locationId &&
@@ -149,13 +169,26 @@ export function createGhlBrowserApi({ token, locationId, request = globalThis.fe
          normalizedGhlName(contact.businessName) === normalizedGhlName(name)));
       if (matches.length !== result.contacts.length)
         throw new Error("GHL returned unexpected company contact data. No task will be created.");
-      return matches.map((contact) => ({
-        id: contact.id,
-        companyName: name,
-        displayName: [contact.firstName, contact.lastName].filter(Boolean).join(" ") ||
-          contact.contactName || contact.email || contact.id,
-        email: typeof contact.email === "string" ? contact.email : "",
-      }));
+      return matches.map((contact) => describeContact(contact, name));
+    },
+    async searchContacts(query) {
+      const term = typeof query === "string" ? query.trim() : "";
+      if (term.length < 2 || term.length > 75) throw new Error("Enter 2–75 characters to search.");
+      const limit = 20;
+      const result = await call("/contacts/search", {
+        method: "POST",
+        payload: { locationId, query: term, page: 1, pageLimit: limit },
+      });
+      if (!Array.isArray(result?.contacts) || result.contacts.length > limit ||
+          !Number.isSafeInteger(result.total) || result.total < result.contacts.length ||
+          result.contacts.some((contact) => !isGhlId(contact?.id) || contact.locationId !== locationId) ||
+          new Set(result.contacts.map((contact) => contact.id)).size !== result.contacts.length) {
+        throw new Error("GHL returned unexpected contact search data.");
+      }
+      return {
+        contacts: result.contacts.map((contact) => describeContact(contact)),
+        hasMore: result.total > result.contacts.length,
+      };
     },
     async readContact(contactId) {
       if (!isGhlId(contactId)) throw new Error("Invalid contact ID.");
@@ -171,12 +204,13 @@ export function createGhlBrowserApi({ token, locationId, request = globalThis.fe
           normalizedGhlName(contact.businessName) !== normalizedGhlName(companyName)) {
         throw new Error("This GHL contact no longer matches the selected company.");
       }
-      const response = await this.readContactTasks(contactId);
-      if (!Array.isArray(response?.tasks) ||
-          response.tasks.some((task) => !isGhlId(task?.id) ||
-            task.contactId !== contactId || typeof task.title !== "string"))
-        throw new Error("GHL task readback is incomplete. No new task will be created.");
-      return { contact, tasks: response.tasks };
+      return { contact, tasks: await readVerifiedTasks(this, contactId) };
+    },
+    async verifyContactLink(contactId, businessId) {
+      const contact = await this.readContact(contactId);
+      if (businessId && contact.businessId !== businessId)
+        throw new Error("This GHL contact is no longer linked to the saved business. Choose a contact again.");
+      return { contact, tasks: await readVerifiedTasks(this, contactId) };
     },
     async readContactTasks(contactId) {
       if (!isGhlId(contactId)) throw new Error("Invalid contact ID.");

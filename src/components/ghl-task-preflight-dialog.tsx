@@ -9,7 +9,7 @@ import {
   validateGhlTaskTemplate,
 } from "@/lib/compass/ghl-task-template.mjs";
 import { saveDurableDatabaseMirrorNow } from "@/lib/compass/durable-storage";
-import { GhlLocalConnectionPanel, type LocalGhlConfig } from "./ghl-local-connection-panel";
+import { GhlLocalConnectionPanel, type LocalGhlConfig, type GhlTaskLink } from "./ghl-local-connection-panel";
 
 export type GhlTaskPreviewClient = { clientId: string; companyName: string };
 type Props = {
@@ -56,7 +56,7 @@ function taskFailure(error: unknown): string {
 export function GhlTaskPreflightDialog({ clients, onClose }: Props) {
   const [template, setTemplate] = useState({ ...DEFAULT_GHL_TASK_TEMPLATE });
   const [config, setConfig] = useState<LocalGhlConfig | null>(null);
-  const [links, setLinks] = useState<Record<string, string>>({});
+  const [links, setLinks] = useState<Record<string, GhlTaskLink>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [authRejected, setAuthRejected] = useState(false);
@@ -78,7 +78,7 @@ export function GhlTaskPreflightDialog({ clients, onClose }: Props) {
     return () => window.removeEventListener("keydown", escape);
   }, [busy, onClose]);
 
-  const readyCount = clients.filter((client) => !!links[client.clientId]).length;
+  const readyCount = config ? clients.filter((client) => links[client.clientId]?.locationId === config.locationId).length : 0;
   const canSubmit = !busy && !!config?.assigneeId && readyCount === clients.length &&
     clients.length > 0 && !!template.title.trim();
 
@@ -109,12 +109,13 @@ export function GhlTaskPreflightDialog({ clients, onClose }: Props) {
 
     try {
       for (const client of clients) {
-        const contactId = links[client.clientId];
-        if (!contactId) {
+        const link = links[client.clientId];
+        if (!link || link.locationId !== config.locationId) {
           setError("A GHL contact needs to be selected for " + client.companyName + ".");
           failure = true;
           break;
         }
+        const { contactId } = link;
         const title = selected.title.trim() + " - " + client.companyName;
         let requestId = requestIds.current.get(client.clientId);
         if (!requestId) {
@@ -126,11 +127,10 @@ export function GhlTaskPreflightDialog({ clients, onClose }: Props) {
           failure = true;
           break;
         }
-        // A saved contact ID is only a hint: verify the live GHL record and
-        // its current tasks on every submission, immediately before POST.
+        // Recheck the linked IDs and current tasks immediately before submission.
         let tasks;
         try {
-          const verified = await api.verifyCompanyContact(contactId, client.companyName);
+          const verified = await api.verifyContactLink(contactId, link.businessId);
           tasks = verified.tasks;
         } catch (cause) {
           setError("Cannot verify " + client.companyName + " in GHL: " + taskFailure(cause));
@@ -244,10 +244,10 @@ export function GhlTaskPreflightDialog({ clients, onClose }: Props) {
         <GhlLocalConnectionPanel clients={clients} onConfig={(next) => {
           setConfig(next);
           setFinished(false);
-        }} onLinked={(clientId, contactId) => {
+        }} onLinked={(clientId, link) => {
           setLinks((current) => {
             const next = { ...current };
-            if (contactId) next[clientId] = contactId;
+            if (link) next[clientId] = link;
             else delete next[clientId];
             return next;
           });

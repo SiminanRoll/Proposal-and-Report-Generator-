@@ -241,3 +241,45 @@ test("GHL 403 is a definite task rejection; browser network error remains uncert
     dueDate: "2026-11-09T16:00:00.000Z", assignedTo: "user-patric-0001",
   }), (error) => !(error instanceof GhlApiHttpError) && /CORS/.test(error.message));
 });
+
+test("contact suggestions are scoped to the configured location and leave selection to the user", async () => {
+  const contact = {
+    id: "contact-0001", locationId, firstName: "Jamie", lastName: "Example",
+    businessName: "Example Practice",
+  };
+  let contacts = [contact];
+  const api = createGhlBrowserApi({ ...apiConfig, request: async (url, options) => {
+    assert.equal(new URL(url).pathname, "/contacts/search");
+    assert.equal(options.method, "POST");
+    assert.deepEqual(JSON.parse(options.body), { locationId, query: "Jamie Example", page: 1, pageLimit: 20 });
+    return json({ contacts, total: 23 });
+  } });
+
+  assert.deepEqual(await api.searchContacts(" Jamie Example "), {
+    contacts: [{ id: contact.id, displayName: "Jamie Example", companyName: "Example Practice", email: "" }],
+    hasMore: true,
+  });
+  contacts = [{ ...contact, locationId: "other-location" }];
+  await assert.rejects(() => api.searchContacts("Jamie Example"), /unexpected contact search data/);
+});
+
+test("saved contact links survive renames but reject a changed business or location before task reads", async () => {
+  const contactId = "contact-0001";
+  const businessId = "business-0001";
+  let record = { id: contactId, locationId, businessId, companyName: "Rebranded Practice" };
+  let taskReads = 0;
+  const api = createGhlBrowserApi({ ...apiConfig, request: async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/contacts/" + contactId) return json({ contact: record });
+    assert.equal(path, "/contacts/" + contactId + "/tasks");
+    taskReads++;
+    return json({ tasks: [] });
+  } });
+
+  assert.equal((await api.verifyContactLink(contactId, businessId)).contact.id, contactId);
+  record = { ...record, businessId: "business-0002" };
+  await assert.rejects(() => api.verifyContactLink(contactId, businessId), /saved business/);
+  record = { ...record, businessId, locationId: "other-location" };
+  await assert.rejects(() => api.verifyContactLink(contactId, businessId), /expected location/);
+  assert.equal(taskReads, 1);
+});

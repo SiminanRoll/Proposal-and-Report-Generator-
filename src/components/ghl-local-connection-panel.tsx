@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   createGhlBrowserApi, GHL_LOCAL_SETTINGS_KEY, isGhlId,
+  type GhlContactMatch, type GhlContactRecord,
   parseLocalSettings,
 } from "@/lib/compass/ghl-browser-api.mjs";
 import {
@@ -13,28 +14,32 @@ import {
 
 export type LocalGhlConfig = { token: string; locationId: string; assigneeId: string };
 export type GhlTaskClient = { clientId: string; companyName: string };
-type Contact = { id: string; companyName: string; displayName: string; email: string };
-type Link = { companyName: string; contactId: string; businessId?: string };
+export type GhlTaskLink = { contactId: string; locationId: string; businessId?: string };
+type StoredLink = { companyName?: string; contactId: string; locationId?: string; businessId?: string };
+type SearchResult = { contacts: GhlContactMatch[]; hasMore: boolean; message?: string };
+
 
 const LINK_KEY = "client-compass.ghl-local-mappings.v1";
 const LOCATION_ID = "EHEhS0N72GQuZrYYzyAJ";
 
-function loadLinks(): Record<string, Link> {
+function loadLinks(): Record<string, StoredLink> {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(LINK_KEY) || "{}");
     return value && typeof value === "object" && !Array.isArray(value)
-      ? value as Record<string, Link> : {};
+      ? value as Record<string, StoredLink> : {};
   } catch { return {}; }
 }
-function rememberLink(client: GhlTaskClient, contactId: string): void {
-  const links = loadLinks();
-  links[client.clientId] = { companyName: client.companyName, contactId };
-  localStorage.setItem(LINK_KEY, JSON.stringify(links));
+function linkKey(clientId: string, locationId: string): string {
+  return JSON.stringify([locationId, clientId]);
 }
-function savedContact(client: GhlTaskClient): string {
-  const link = loadLinks()[client.clientId];
-  return link?.companyName === client.companyName && isGhlId(link.contactId)
-    ? link.contactId : "";
+function rememberLink(clientId: string, contact: GhlContactRecord): GhlTaskLink {
+  const links = loadLinks();
+  const link: GhlTaskLink = { contactId: contact.id, locationId: contact.locationId };
+  if (isGhlId(contact.businessId)) link.businessId = contact.businessId;
+  links[linkKey(clientId, link.locationId)] = link;
+  delete links[clientId];
+  localStorage.setItem(LINK_KEY, JSON.stringify(links));
+  return link;
 }
 async function saveToDocuments(): Promise<"saved" | "browser-only"> {
   const result = await saveDurableDatabaseMirrorNow();
@@ -46,7 +51,7 @@ export function GhlLocalConnectionPanel({
 }: {
   clients: GhlTaskClient[];
   onConfig: (value: LocalGhlConfig | null) => void;
-  onLinked: (clientId: string, contactId: string | null) => void;
+  onLinked: (clientId: string, link: GhlTaskLink | null) => void;
   showSettingsControl?: boolean;
 }) {
   const [connection, setConnection] = useState<LocalGhlConfig | null>(null);
@@ -57,8 +62,11 @@ export function GhlLocalConnectionPanel({
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [issues, setIssues] = useState<Record<string, string>>({});
-  const [choices, setChoices] = useState<Record<string, Contact[]>>({});
-  const [linked, setLinked] = useState<Record<string, string>>({});
+  const [results, setResults] = useState<Record<string, SearchResult>>({});
+  const [queries, setQueries] = useState<Record<string, string>>({});
+  const [selections, setSelections] = useState<Record<string, string>>({});
+  const [working, setWorking] = useState<string | null>(null);
+  const generation = useRef(0);
   const [retry, setRetry] = useState(0);
   const [hydrating, setHydrating] = useState(true);
   const callbacks = useRef({ onConfig, onLinked });
@@ -120,42 +128,63 @@ export function GhlLocalConnectionPanel({
     setLoading(true);
     setMessage("");
     setIssues({});
-    setChoices({});
-    setLinked({});
+    generation.current++;
+    setResults({});
+    setQueries({});
+    setSelections({});
+    setWorking(null);
     for (const client of selected) callbacks.current.onLinked(client.clientId, null);
 
     const resolveOne = async (client: GhlTaskClient) => {
       const api = createGhlBrowserApi(connection);
       try {
-        const previouslyLinked = savedContact(client);
-        if (previouslyLinked) {
+        const links = loadLinks();
+        const saved = links[linkKey(client.clientId, connection.locationId)];
+        if (saved?.locationId === connection.locationId && isGhlId(saved.contactId)) {
+          const { contact } = await api.verifyContactLink(saved.contactId, saved.businessId);
+          if (!active) return;
+          const link = saved.businessId || !isGhlId(contact.businessId) ?
+            { contactId: contact.id, locationId: contact.locationId, businessId: saved.businessId } :
+            rememberLink(client.clientId, contact);
+          changedLinks ||= !saved.businessId && !!link.businessId;
+          callbacks.current.onLinked(client.clientId, link);
+          return;
+        }
+        const legacy = links[client.clientId];
+        if (isGhlId(legacy?.contactId) && legacy.companyName) {
           try {
-            await api.verifyCompanyContact(previouslyLinked, client.companyName);
+            const { contact } = await api.verifyCompanyContact(legacy.contactId, legacy.companyName);
             if (!active) return;
-            setLinked((current) => ({ ...current, [client.clientId]: previouslyLinked }));
-            callbacks.current.onLinked(client.clientId, previouslyLinked);
+            callbacks.current.onLinked(client.clientId, rememberLink(client.clientId, contact));
+            changedLinks = true;
             return;
           } catch {
-            // Saved links are hints only; a failed check must be resolved from GHL again.
+            if (!active) return;
+            setIssues((current) => ({ ...current, [client.clientId]: "Confirm the correct GoHighLevel contact to update the saved link." }));
           }
+        } else {
+          const matches = await api.findCompanyContacts(client.companyName);
+          if (!active) return;
+          if (matches.length === 1) {
+            const { contact } = await api.verifyCompanyContact(matches[0].id, client.companyName);
+            if (!active) return;
+            callbacks.current.onLinked(client.clientId, rememberLink(client.clientId, contact));
+            changedLinks = true;
+            return;
+          }
+          if (matches.length > 1) {
+            setIssues((current) => ({ ...current, [client.clientId]: "More than one contact matches this company." }));
+            setResults((current) => ({ ...current, [client.clientId]: { contacts: matches, hasMore: false } }));
+            return;
+          }
+          setIssues((current) => ({ ...current, [client.clientId]: "No exact company match. Choose a suggested contact or search GoHighLevel." }));
         }
-        const matches = await api.findCompanyContacts(client.companyName);
-        if (!active) return;
-        if (matches.length === 0) {
-          setIssues((current) => ({ ...current, [client.clientId]: "No matching GHL contact. Check the company name in GHL." }));
-          return;
+        const alternate = client.companyName.replace(/[,.;]+/g, " ").replace(/\s+/g, " ").trim();
+        if (alternate && alternate !== client.companyName.trim()) {
+          const contacts = await api.findCompanyContacts(alternate);
+          if (!active) return;
+          setResults((current) => ({ ...current, [client.clientId]: { contacts, hasMore: false } }));
         }
-        if (matches.length > 1) {
-          setChoices((current) => ({ ...current, [client.clientId]: matches }));
-          setIssues((current) => ({ ...current, [client.clientId]: "Choose the contact for this company once." }));
-          return;
-        }
-        await api.verifyCompanyContact(matches[0].id, client.companyName);
-        if (!active) return;
-        rememberLink(client, matches[0].id);
-        changedLinks = true;
-        setLinked((current) => ({ ...current, [client.clientId]: matches[0].id }));
-        callbacks.current.onLinked(client.clientId, matches[0].id);
       } catch (cause) {
         if (!active) return;
         setIssues((current) => ({ ...current, [client.clientId]:
@@ -178,7 +207,7 @@ export function GhlLocalConnectionPanel({
         try { await saveToDocuments(); } catch { /* Browser storage remains available. */ }
       }
     })();
-    return () => { active = false; };
+    return () => { active = false; generation.current++; };
     // Reconnect only when saved GHL settings or selected clients change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection?.token, connection?.locationId, connection?.assigneeId, clientKeys, retry]);
@@ -209,22 +238,50 @@ export function GhlLocalConnectionPanel({
     }
   }
 
-  async function chooseContact(client: GhlTaskClient, contactId: string) {
-    if (!connection || !isGhlId(contactId)) return;
-    setLoading(true);
+  async function search(client: GhlTaskClient) {
+    if (!connection || working) return;
+    const requestGeneration = generation.current;
+    const id = client.clientId;
+    setWorking(id);
+    setSelections((current) => ({ ...current, [id]: "" }));
+    setResults((current) => ({ ...current, [id]: { contacts: [], hasMore: false } }));
     try {
-      const api = createGhlBrowserApi(connection);
-      await api.verifyCompanyContact(contactId, client.companyName);
-      rememberLink(client, contactId);
-      setLinked((current) => ({ ...current, [client.clientId]: contactId }));
-      setChoices((current) => { const next = { ...current }; delete next[client.clientId]; return next; });
-      setIssues((current) => { const next = { ...current }; delete next[client.clientId]; return next; });
-      callbacks.current.onLinked(client.clientId, contactId);
+      const result = await createGhlBrowserApi(connection).searchContacts(queries[id] ?? "");
+      if (requestGeneration !== generation.current) return;
+      setResults((current) => ({ ...current, [id]: {
+        ...result, message: result.contacts.length ? undefined : "No contacts found. Try another name or email.",
+      } }));
+    } catch (cause) {
+      if (requestGeneration !== generation.current) return;
+      setResults((current) => ({ ...current, [id]: {
+        contacts: [], hasMore: false,
+        message: cause instanceof Error ? cause.message : "Unable to search GoHighLevel.",
+      } }));
+    } finally {
+      if (requestGeneration === generation.current) setWorking(null);
+    }
+  }
+
+  async function chooseContact(client: GhlTaskClient) {
+    const id = client.clientId;
+    const contactId = selections[id];
+    if (!connection || working || !results[id]?.contacts.some((contact) => contact.id === contactId)) return;
+    const requestGeneration = generation.current;
+    setWorking(id);
+    try {
+      const { contact } = await createGhlBrowserApi(connection).verifyContactLink(contactId);
+      if (requestGeneration !== generation.current) return;
+      const link = rememberLink(id, contact);
+      setIssues((current) => { const next = { ...current }; delete next[id]; return next; });
+      callbacks.current.onLinked(id, link);
       await saveToDocuments().catch(() => undefined);
     } catch (cause) {
-      setIssues((current) => ({ ...current, [client.clientId]:
+      if (requestGeneration !== generation.current) return;
+      setIssues((current) => ({ ...current, [id]:
         cause instanceof Error ? cause.message : "Unable to link this contact." }));
-    } finally { setLoading(false); }
+    } finally {
+      if (requestGeneration === generation.current) setWorking(null);
+    }
   }
 
   function forget() {
@@ -234,7 +291,8 @@ export function GhlLocalConnectionPanel({
     setToken("");
     callbacks.current.onConfig(null);
     for (const client of clients) callbacks.current.onLinked(client.clientId, null);
-    setLinked({});
+    generation.current++;
+    setWorking(null);
     setMessage("This browser's GHL connection was cleared.");
     void saveToDocuments().catch(() => undefined);
   }
@@ -286,23 +344,41 @@ export function GhlLocalConnectionPanel({
     {message && <p role="status" style={{ color: "#526b83", margin: "8px 0" }}>{message}</p>}
     {connection && !loading && Object.keys(issues).length > 0 &&
       <div style={{ marginTop: 10, background: "#fffaf1", border: "1px solid #e7d9b0", padding: 12, borderRadius: 8 }}>
-        <strong>One-time contact selection</strong>
+        <strong>Link a GoHighLevel contact</strong>
         {clients.filter((client) => !!issues[client.clientId]).map((client) => (
-          <div key={client.clientId} style={{ marginTop: 7 }}>
+          <div key={client.clientId} style={{ marginTop: 10 }}>
             <strong>{client.companyName}</strong>
             <span style={{ display: "block", color: "#715d45", fontSize: 12 }}>{issues[client.clientId]}</span>
-            {choices[client.clientId]?.length ? (
-              <select aria-label={"GHL contact for " + client.companyName} defaultValue=""
-                onChange={(event) => void chooseContact(client, event.target.value)}
-                style={{ marginTop: 5, padding: 7, borderRadius: 6, maxWidth: "100%" }}>
-                <option value="">Choose contact…</option>
-                {choices[client.clientId].map((contact) =>
-                  <option key={contact.id} value={contact.id}>
-                    {contact.displayName}{contact.email ? " (" + contact.email + ")" : ""}
-                  </option>)}
-              </select>
-            ) : <button type="button" disabled={loading} onClick={() => setRetry((n) => n + 1)}
-              style={{ marginTop: 5, border: "1px solid #d1b877", background: "white", borderRadius: 6, padding: "5px 9px" }}>Retry match</button>}
+            {results[client.clientId]?.contacts.length ? (
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 8 }}>
+                <label>Did you mean?{" "}
+                  <select aria-label={"GHL contact for " + client.companyName}
+                    value={selections[client.clientId] ?? ""} disabled={!!working}
+                    onChange={(event) => setSelections((current) => ({ ...current, [client.clientId]: event.target.value }))}
+                    style={{ padding: 7, borderRadius: 6, maxWidth: "100%" }}>
+                    <option value="">Choose contact…</option>
+                    {results[client.clientId].contacts.map((contact) =>
+                      <option key={contact.id} value={contact.id}>
+                        {[contact.displayName, contact.companyName, contact.email].filter(Boolean).join(" · ")}
+                      </option>)}
+                  </select>
+                </label>
+                <button type="button" disabled={!!working || !selections[client.clientId]}
+                  onClick={() => void chooseContact(client)}>Link contact</button>
+              </div>
+            ) : null}
+            <form onSubmit={(event) => { event.preventDefault(); void search(client); }}
+              style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 8 }}>
+              <input aria-label={"Search GoHighLevel for " + client.companyName} placeholder="Name or email"
+                maxLength={75} value={queries[client.clientId] ?? ""} disabled={!!working}
+                onChange={(event) => setQueries((current) => ({ ...current, [client.clientId]: event.target.value }))}
+                style={{ padding: 7, border: "1px solid #b4c8d9", borderRadius: 6 }} />
+              <button type="submit" disabled={!!working || (queries[client.clientId] ?? "").trim().length < 2}>Search</button>
+            </form>
+            <span role="status" style={{ display: "block", color: "#715d45", fontSize: 12 }}>
+              {working === client.clientId ? "Checking GoHighLevel…" : results[client.clientId]?.message ||
+                (results[client.clientId]?.hasMore ? "Showing the first matches. Narrow your search if needed." : "")}
+            </span>
           </div>
         ))}
       </div>}
