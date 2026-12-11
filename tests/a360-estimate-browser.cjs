@@ -365,7 +365,7 @@ Monthly agreement</pre>`);
     await page.screenshot({ path: path.join(screenshotDirectory, "cybersecurity-focus-proposal.png") });
     await deck.getByRole("button", { name: "Close", exact: true }).click();
     await page.getByRole("button", { name: "Save draft", exact: true }).click();
-    await page.waitForURL(/\/project\/\?id=/);
+    await page.waitForURL(/\/project\/?\?id=/);
     await page.getByLabel("Internal notes").waitFor();
     assert.equal(await page.getByLabel("Internal notes").inputValue(), "PRIVATE INSPECTION MARKER");
 
