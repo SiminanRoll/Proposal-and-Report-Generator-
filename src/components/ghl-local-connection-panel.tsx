@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   createGhlBrowserApi, GHL_LOCAL_SETTINGS_KEY, isGhlId,
-  type GhlContactMatch, type GhlContactRecord,
+  type GhlContactMatch,
   parseLocalSettings,
 } from "@/lib/compass/ghl-browser-api.mjs";
 import {
@@ -12,35 +12,15 @@ import {
   saveDurableDatabaseMirrorNow,
 } from "@/lib/compass/durable-storage";
 
+import { loadLinks, readSavedGhlLink, rememberLink, type GhlTaskLink } from "@/lib/compass/ghl-local-contact-links";
+export type { GhlTaskLink } from "@/lib/compass/ghl-local-contact-links";
+
 export type LocalGhlConfig = { token: string; locationId: string; assigneeId: string };
 export type GhlTaskClient = { clientId: string; companyName: string };
-export type GhlTaskLink = { contactId: string; locationId: string; businessId?: string };
-type StoredLink = { companyName?: string; contactId: string; locationId?: string; businessId?: string };
 type SearchResult = { contacts: GhlContactMatch[]; hasMore: boolean; message?: string };
 
-
-const LINK_KEY = "client-compass.ghl-local-mappings.v1";
 const LOCATION_ID = "EHEhS0N72GQuZrYYzyAJ";
 
-function loadLinks(): Record<string, StoredLink> {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(LINK_KEY) || "{}");
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? value as Record<string, StoredLink> : {};
-  } catch { return {}; }
-}
-function linkKey(clientId: string, locationId: string): string {
-  return JSON.stringify([locationId, clientId]);
-}
-function rememberLink(clientId: string, contact: GhlContactRecord): GhlTaskLink {
-  const links = loadLinks();
-  const link: GhlTaskLink = { contactId: contact.id, locationId: contact.locationId };
-  if (isGhlId(contact.businessId)) link.businessId = contact.businessId;
-  links[linkKey(clientId, link.locationId)] = link;
-  delete links[clientId];
-  localStorage.setItem(LINK_KEY, JSON.stringify(links));
-  return link;
-}
 async function saveToDocuments(): Promise<"saved" | "browser-only"> {
   const result = await saveDurableDatabaseMirrorNow();
   return result.connected && result.permission === "granted" ? "saved" : "browser-only";
@@ -139,8 +119,8 @@ export function GhlLocalConnectionPanel({
       const api = createGhlBrowserApi(connection);
       try {
         const links = loadLinks();
-        const saved = links[linkKey(client.clientId, connection.locationId)];
-        if (saved?.locationId === connection.locationId && isGhlId(saved.contactId)) {
+        const saved = readSavedGhlLink(client.clientId, connection.locationId, links);
+        if (saved) {
           const { contact } = await api.verifyContactLink(saved.contactId, saved.businessId);
           if (!active) return;
           const link = saved.businessId || !isGhlId(contact.businessId) ?

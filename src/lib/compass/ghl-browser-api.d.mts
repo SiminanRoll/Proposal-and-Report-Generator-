@@ -1,3 +1,4 @@
+import type { GhlOutreachSummary } from "./ghl-outreach.mjs";
 import type { GhlContactTaskRecord } from "./ghl-task-awareness.mjs";
 import type { GhlClientTaskReadResult } from "./ghl-trusted-task-reader.mjs";
 
@@ -55,6 +56,7 @@ export interface GhlBrowserClient {
     contact: GhlContactRecord;
     tasks: GhlContactTaskRecord[];
   }>;
+  readOutreach(contactId: string): Promise<GhlOutreachSummary & { partial: boolean }>;
   readContactTasks(contactId: string): Promise<{ tasks: GhlContactTaskRecord[] }>;
   verifyClient(query: {
     clientId: string;

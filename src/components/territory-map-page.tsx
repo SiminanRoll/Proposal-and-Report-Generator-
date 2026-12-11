@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { ClientTrackedAction } from "@/components/client-tracked-action";
 import { GhlTaskPreflightDialog } from "@/components/ghl-task-preflight-dialog";
+import { compareGhlOutreach, GhlOutreachActivity, useGhlOutreachList } from "./ghl-outreach-activity";
 import { CompassClientWorkspace } from "@/components/compass-client-workspace";
 import { ListColumnResizeHandle, ListViewSettings, useListViewPreferences, type ListViewColumn } from "@/components/list-view-settings";
 import { useCompassState } from "@/lib/compass/store";
@@ -25,7 +26,7 @@ import { loadMapLensDisplayMode, loadMapLensState, MAP_LENS_CHANGE_EVENT, type M
 
 type MapMetric = "clients" | "need" | "value";
 type SortDirection = "asc" | "desc";
-type MapColumnKey = "client" | "health" | "value" | "review" | "salesActivity" | "tc" | "quote" | "assets" | "tracked" | "actions";
+type MapColumnKey = "client" | "health" | "value" | "review" | "outreach" | "salesActivity" | "tc" | "quote" | "assets" | "tracked" | "actions";
 type MapListSortKey = Exclude<MapColumnKey, "actions">;
 type ListScope = { title: string; state: string; clientIds: string[] } | null;
 type MapPan = { x: number; y: number };
@@ -78,6 +79,7 @@ const MAP_COLUMNS: readonly ListViewColumn<MapColumnKey>[] = [
   { key: "health", label: "Need", description: "Replace Now · Plan Soon · Current", defaultWidth: 135, minWidth: 110, maxWidth: 195 },
   { key: "value", label: "Value", description: "Estimated project need", defaultWidth: 120, minWidth: 100, maxWidth: 190 },
   { key: "review", label: "Last review", description: "Most recent account review", defaultWidth: 130, minWidth: 110, maxWidth: 210 },
+  { key: "outreach", label: "Last GHL outreach", description: "Latest outbound email, call, or text for the linked contact", defaultWidth: 200, minWidth: 150, maxWidth: 360, showWhenAdded: true },
   { key: "salesActivity", label: "Last sales activity", description: "Latest completed TC sales activity", defaultWidth: 145, minWidth: 120, maxWidth: 220 },
   { key: "tc", label: "TC", description: "TC tied to latest sales activity", defaultWidth: 140, minWidth: 100, maxWidth: 240 },
   { key: "quote", label: "Last quote", description: "Most recent quote", defaultWidth: 125, minWidth: 105, maxWidth: 200, defaultVisible: false },
@@ -361,6 +363,7 @@ function MapClientList({ scope, dataset, metric, criteria, mapMetricsByClient, o
   onClose: () => void;
   onOpenClient: (clientId: string) => void;
 }) {
+  const ghl = useGhlOutreachList();
   const view = useListViewPreferences("map-clients", MAP_COLUMNS);
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<MapListSortKey>(metric === "clients" ? "client" : metric === "need" ? "health" : "value");
@@ -399,6 +402,7 @@ function MapClientList({ scope, dataset, metric, criteria, mapMetricsByClient, o
       if (sortKey === "client") return dir * left.client.name.localeCompare(right.client.name);
       if (sortKey === "health") return dir * ((a.replaceNow - b.replaceNow) || (a.planSoon - b.planSoon) || (a.healthy - b.healthy) || left.client.name.localeCompare(right.client.name));
       if (sortKey === "review") return dir * ((dateValue(a.lastAccountReview) - dateValue(b.lastAccountReview)) || left.client.name.localeCompare(right.client.name));
+      if (sortKey === "outreach") return compareGhlOutreach(ghl.activity[left.client.id], ghl.activity[right.client.id], sortDirection) || left.client.name.localeCompare(right.client.name);
       if (sortKey === "salesActivity") return dir * ((dateValue(left.salesDate) - dateValue(right.salesDate)) || left.client.name.localeCompare(right.client.name));
       if (sortKey === "tc") return dir * ((left.client.technicalConsultant || "").localeCompare(right.client.technicalConsultant || "", undefined, { sensitivity: "base" }) || left.client.name.localeCompare(right.client.name));
       if (sortKey === "quote") return dir * ((dateValue(left.client.lastQuoteDate) - dateValue(right.client.lastQuoteDate)) || left.client.name.localeCompare(right.client.name));
@@ -406,7 +410,7 @@ function MapClientList({ scope, dataset, metric, criteria, mapMetricsByClient, o
       if (sortKey === "tracked") return dir * left.client.name.localeCompare(right.client.name);
       return dir * (((left.mapMetric?.estimatedValue ?? 0) - (right.mapMetric?.estimatedValue ?? 0)) || left.client.name.localeCompare(right.client.name));
     });
-  }, [assetCountByClient, clientSet, criteria, dataset, mapMetricsByClient, metric, query, sortDirection, sortKey]);
+  }, [assetCountByClient, clientSet, criteria, dataset, ghl.activity, mapMetricsByClient, metric, query, sortDirection, sortKey]);
 
   const selectedSet = new Set(selectedIds);
   const allShownSelected = rows.length > 0 && rows.every((row) => selectedSet.has(row.client.id));
@@ -434,6 +438,8 @@ function MapClientList({ scope, dataset, metric, criteria, mapMetricsByClient, o
       <div className="territory-client-review-tools"><label><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search clients" /></label><span>{metric === "clients" ? "Clients" : metric === "need" ? "Need" : "Value"} view</span><ListViewSettings view={view} /></div>
       <div className="client-selection-toolbar list-view-toolbar" style={{ padding: "10px 18px" }}>
         <button type="button" className="client-selection-action" disabled={!rows.length} onClick={() => setSelectedIds(allShownSelected ? selectedIds.filter((id) => !rows.some((row) => row.client.id === id)) : [...new Set([...selectedIds, ...rows.map((row) => row.client.id)])])}>{allShownSelected ? "Clear shown" : "Select all shown"}</button>
+        <button type="button" className="client-selection-action" disabled={ghl.checking || !rows.length} onClick={() => void ghl.refresh(rows.map(({ client }) => client.id))}>{ghl.checking ? "Checking GHL…" : "Refresh GHL outreach"}</button>
+        <small role="status">{ghl.note}</small>
         {selectedIds.length > 0 && <>
           <small>{selectedIds.length} selected</small>
 
@@ -447,6 +453,7 @@ function MapClientList({ scope, dataset, metric, criteria, mapMetricsByClient, o
           if (column === "health") return <span className="segment-client-health" key={column}><b className="risk"><i />{metrics.replaceNow}</b><b className="attention"><i />{metrics.planSoon}</b><b className="healthy"><i />{metrics.healthy}</b></span>;
           if (column === "value") return <strong key={column}>{compactMoney(mapMetric.estimatedValue)}</strong>;
           if (column === "review") return <span key={column}>{formatDate(metrics.lastAccountReview)}</span>;
+          if (column === "outreach") return <span key={column}><GhlOutreachActivity activity={ghl.activity[client.id]} /></span>;
           if (column === "salesActivity") return <span key={column}>{formatDate(salesDate)}</span>;
           if (column === "tc") return <span key={column}>{salesDate ? (client.technicalConsultant || "Not assigned") : "Not assigned"}</span>;
           if (column === "quote") return <span key={column}>{formatDate(client.lastQuoteDate)}</span>;

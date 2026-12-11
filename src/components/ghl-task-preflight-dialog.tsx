@@ -10,6 +10,7 @@ import {
 } from "@/lib/compass/ghl-task-template.mjs";
 import { saveDurableDatabaseMirrorNow } from "@/lib/compass/durable-storage";
 import { GhlLocalConnectionPanel, type LocalGhlConfig, type GhlTaskLink } from "./ghl-local-connection-panel";
+import { GhlTaskActivity } from "./ghl-outreach-activity";
 
 export type GhlTaskPreviewClient = { clientId: string; companyName: string };
 type Props = {
@@ -252,6 +253,19 @@ export function GhlTaskPreflightDialog({ clients, onClose }: Props) {
             return next;
           });
         }} />
+
+        {config && readyCount > 0 && clients.length <= 5 && <section aria-label="Recent GoHighLevel activity" style={{
+          marginTop: 16, display: "grid", gap: 8, fontSize: 13,
+        }}>
+          <strong>Recent GoHighLevel activity</strong>
+          {clients.map(({ clientId, companyName }) => {
+            const link = links[clientId];
+            return link?.locationId === config.locationId ? <div key={clientId + ":" + link.contactId}>
+              {clients.length > 1 && <strong>{companyName}</strong>}
+              <GhlTaskActivity config={config} link={link} />
+            </div> : null;
+          })}
+        </section>}
 
         {finished ? (
           <div role="status" style={{ marginTop: 18, background: "#ecf8f1", border: "1px solid #bfe2cd", padding: 16, borderRadius: 10 }}>
