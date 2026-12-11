@@ -8,6 +8,7 @@
  * Browser requests may be blocked by GHL CORS rules; fail visibly and never
  * attempt to bypass with an unauthenticated proxy or an exposed webhook URL.
  */
+import { summarizeGhlOutreach } from "./ghl-outreach.mjs";
 import { readGhlClientTaskState } from "./ghl-trusted-task-reader.mjs";
 
 export const GHL_LOCAL_SETTINGS_KEY = "client-compass.ghl-local-credentials.v1";
@@ -38,8 +39,10 @@ export class GhlApiHttpError extends Error {
   constructor(status, method, path) {
     const isWrite = method === "POST" && /^\/contacts\/[^/]+\/tasks$/.test(path);
     const action = isWrite ? "task action" : "read request";
+    const isOutreach = path.startsWith("/conversations/");
     const reason =
       status === 401 ? "401 Unauthorized. Check whether your saved Private Integration token is valid for this sub-account, and enable the contacts.write scope for task creation." :
+      status === 403 && isOutreach ? "403 Forbidden. Outreach requires conversations.readonly and conversations/message.readonly." :
       status === 403 ? "403 Forbidden. Check that your Private Integration has contacts.write permission." :
       status === 429 ? "429 Rate limited. Retry after the limit clears." :
       "HTTP " + status + ". Check the contact and task details.";
@@ -76,7 +79,9 @@ export function createGhlBrowserApi({ token, locationId, request = globalThis.fe
   if (typeof token !== "string" || token.length < 20 || !isGhlId(locationId) ||
       typeof request !== "function") throw new Error("Configure a local GHL token and location ID.");
   async function call(path, { method = "GET", query, payload } = {}) {
-    if (!/^\/(?:businesses|contacts)\/[A-Za-z0-9_/?&=%.-]*$/.test(path)) {
+    const conversationsRead = method === "GET" &&
+      /^\/conversations\/(?:search|[A-Za-z0-9_-]+\/messages|messages\/email\/[A-Za-z0-9_-]+)$/.test(path);
+    if (!conversationsRead && !/^\/(?:businesses|contacts)\/[A-Za-z0-9_/?&=%.-]*$/.test(path)) {
       throw new Error("This action is not an allowed GHL endpoint.");
     }
     const url = new URL(path, API);
@@ -211,6 +216,72 @@ export function createGhlBrowserApi({ token, locationId, request = globalThis.fe
       if (businessId && contact.businessId !== businessId)
         throw new Error("This GHL contact is no longer linked to the saved business. Choose a contact again.");
       return { contact, tasks: await readVerifiedTasks(this, contactId) };
+    },
+    async readOutreach(contactId) {
+      if (!isGhlId(contactId)) throw new Error("Invalid GHL contact ID.");
+      const result = await call("/conversations/search", { query: { locationId, contactId, limit: 20 } });
+      if (!Array.isArray(result?.conversations) || !Number.isSafeInteger(result.total) ||
+          result.total < result.conversations.length ||
+          result.conversations.some((row) => !isGhlId(row?.id) || row.contactId !== contactId || row.locationId !== locationId)) {
+        throw new Error("GHL returned unexpected conversation data.");
+      }
+      let partial = result.total > result.conversations.length;
+      const messages = [];
+      const emailIds = new Map();
+      for (const conversation of result.conversations) {
+        let lastMessageId;
+        const cursors = new Set();
+        for (let page = 0; page < 5; page++) {
+          const response = await call("/conversations/" + conversation.id + "/messages", {
+            query: { limit: 20, ...(lastMessageId ? { lastMessageId } : {}) },
+          });
+          const batch = response?.messages;
+          if (!Array.isArray(batch?.messages) || typeof batch.nextPage !== "boolean" ||
+              batch.messages.some((message) => message?.contactId !== contactId ||
+                message.locationId !== locationId || message.conversationId !== conversation.id)) {
+            throw new Error("GHL returned unexpected message data.");
+          }
+          for (const message of batch.messages) {
+            const ids = message.meta?.email?.messageIds;
+            if (Array.isArray(ids) && ids.length) {
+              // An email thread can end with an inbound reply. Read the
+              // individual email records to find the outbound send time.
+              for (const id of ids) {
+                if (isGhlId(id)) emailIds.set(id, conversation.id);
+                else partial = true;
+              }
+            } else {
+              messages.push({
+                direction: message.direction, dateAdded: message.dateAdded,
+                messageType: message.messageType, status: message.status,
+                meta: { callStatus: message.meta?.callStatus },
+              });
+            }
+          }
+          if (!batch.nextPage) break;
+          if (page === 4 || !isGhlId(batch.lastMessageId) || cursors.has(batch.lastMessageId)) {
+            partial = true;
+            break;
+          }
+          lastMessageId = batch.lastMessageId;
+          cursors.add(lastMessageId);
+        }
+      }
+      if (emailIds.size > 30) partial = true;
+      for (const [id, conversationId] of [...emailIds].slice(0, 30)) {
+        try {
+          const email = await call("/conversations/messages/email/" + id);
+          if (email?.id !== id || email.contactId !== contactId || email.locationId !== locationId ||
+              email.conversationId !== conversationId) {
+            partial = true;
+            continue;
+          }
+          messages.push({ direction: email.direction, dateAdded: email.dateAdded, status: email.status, messageType: "TYPE_EMAIL" });
+        } catch {
+          partial = true;
+        }
+      }
+      return { ...summarizeGhlOutreach(messages), partial };
     },
     async readContactTasks(contactId) {
       if (!isGhlId(contactId)) throw new Error("Invalid contact ID.");

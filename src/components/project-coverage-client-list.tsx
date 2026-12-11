@@ -11,9 +11,11 @@ import { ClientTrackedAction } from "./client-tracked-action";
 import { GhlTaskPreflightDialog } from "./ghl-task-preflight-dialog";
 import { ListColumnResizeHandle, ListViewSettings, useListViewPreferences, type ListViewColumn } from "./list-view-settings";
 
+import { compareGhlOutreach, GhlOutreachActivity, useGhlOutreachList } from "./ghl-outreach-activity";
+
 const INITIAL_CLIENT_COUNT = 5;
 
-type ColumnKey = "client" | "projectNeed" | "inventory" | "assets" | "estimate" | "review" | "salesActivity" | "tc" | "quote" | "tracked" | "actions";
+type ColumnKey = "client" | "projectNeed" | "inventory" | "assets" | "estimate" | "review" | "outreach" | "salesActivity" | "tc" | "quote" | "tracked" | "actions";
 type SortKey = Exclude<ColumnKey, "actions">;
 type SortDirection = "asc" | "desc";
 type InventoryCounts = { replaceNow: number; planSoon: number; healthy: number };
@@ -26,6 +28,7 @@ const PROJECT_COVERAGE_COLUMNS: readonly ListViewColumn<ColumnKey>[] = [
   { key: "assets", label: "Assets", description: "Managed device count", defaultWidth: 82, minWidth: 70, maxWidth: 140, defaultVisible: false },
   { key: "estimate", label: "Est. need", description: "Estimated project need", defaultWidth: 118, minWidth: 100, maxWidth: 190 },
   { key: "review", label: "Last review", description: "Most recent account review", defaultWidth: 130, minWidth: 110, maxWidth: 210 },
+  { key: "outreach", label: "Last GHL outreach", description: "Latest outbound email, call, or text for the linked contact", defaultWidth: 200, minWidth: 150, maxWidth: 360 },
   { key: "salesActivity", label: "Last sales activity", description: "Latest TC sales activity", defaultWidth: 142, minWidth: 120, maxWidth: 220 },
   { key: "tc", label: "TC", description: "TC tied to latest sales activity", defaultWidth: 135, minWidth: 100, maxWidth: 240 },
   { key: "quote", label: "Last quote", description: "Most recent quote", defaultWidth: 125, minWidth: 105, maxWidth: 200 },
@@ -46,6 +49,7 @@ interface Props { card: ProjectCoverageCardMetric; activeSegmentId?: string | nu
 
 export function ProjectCoverageClientList({ card, activeSegmentId = null, onClearSegment, onOpenClient }: Props) {
   const { dataset } = useCompassState();
+  const ghl = useGhlOutreachList();
   const view = useListViewPreferences("project-coverage", PROJECT_COVERAGE_COLUMNS);
   const [activeFilter, setActiveFilter] = useState<ProjectCoverageReasonFilter>("all");
   const [showAll, setShowAll] = useState(false);
@@ -72,11 +76,12 @@ export function ProjectCoverageClientList({ card, activeSegmentId = null, onClea
     if (sortKey === "assets") return dir * (((clientMetaById.get(left.clientId)?.assets ?? 0) - (clientMetaById.get(right.clientId)?.assets ?? 0)) || left.clientName.localeCompare(right.clientName));
     if (sortKey === "estimate") return dir * (left.estimatedValue - right.estimatedValue || left.clientName.localeCompare(right.clientName));
     if (sortKey === "review") return dir * (dateTimestamp(clientMetaById.get(left.clientId)?.lastReview || left.reviewDate || "") - dateTimestamp(clientMetaById.get(right.clientId)?.lastReview || right.reviewDate || "") || left.clientName.localeCompare(right.clientName));
+    if (sortKey === "outreach") return compareGhlOutreach(ghl.activity[left.clientId], ghl.activity[right.clientId], sortDirection) || left.clientName.localeCompare(right.clientName);
     if (sortKey === "salesActivity") { const leftDate = dateTimestamp(clientMetaById.get(left.clientId)?.lastSalesActivity || ""); const rightDate = dateTimestamp(clientMetaById.get(right.clientId)?.lastSalesActivity || ""); if (!leftDate && rightDate) return sortDirection === "asc" ? -1 : 1; if (leftDate && !rightDate) return sortDirection === "asc" ? 1 : -1; return dir * (leftDate - rightDate || left.clientName.localeCompare(right.clientName)); }
     if (sortKey === "tc") return textCompare(clientMetaById.get(left.clientId)?.technicalConsultant || "", clientMetaById.get(right.clientId)?.technicalConsultant || "", sortDirection) || left.clientName.localeCompare(right.clientName);
     if (sortKey === "quote") { const leftDate = dateTimestamp(left.quoteDate); const rightDate = dateTimestamp(right.quoteDate); if (!leftDate && rightDate) return 1; if (leftDate && !rightDate) return -1; return dir * (leftDate - rightDate || left.clientName.localeCompare(right.clientName)); }
     return dir * left.clientName.localeCompare(right.clientName);
-  }); return clients; }, [clientMetaById, filteredClients, inventoryByClient, sortDirection, sortKey]);
+  }); return clients; }, [clientMetaById, filteredClients, ghl.activity, inventoryByClient, sortDirection, sortKey]);
 
   const visibleClients = showAll ? sortedClients : sortedClients.slice(0, INITIAL_CLIENT_COUNT);
   const hiddenCount = Math.max(0, sortedClients.length - visibleClients.length);
@@ -104,6 +109,7 @@ export function ProjectCoverageClientList({ card, activeSegmentId = null, onClea
     if (column === "assets") return <td key={column} data-label="Assets"><span className="project-coverage-assets">{meta?.assets ?? 0}</span></td>;
     if (column === "estimate") return <td key={column} data-label="Est. need"><strong className="project-coverage-estimate">{formatMoney(client.estimatedValue)}</strong></td>;
     if (column === "review") return <td key={column} data-label="Last review"><span className="project-coverage-review-date">{formatDate(lastReview)}</span></td>;
+    if (column === "outreach") return <td key={column} data-label="Last GHL outreach"><GhlOutreachActivity activity={ghl.activity[client.clientId]} /></td>;
     if (column === "salesActivity") return <td key={column} data-label="Last sales activity"><span className="project-coverage-sales-activity">{formatDate(meta?.lastSalesActivity || "")}</span></td>;
     if (column === "tc") return <td key={column} data-label="TC"><span className="project-coverage-tc">{meta?.technicalConsultant || "Not assigned"}</span></td>;
     if (column === "quote") return <td key={column} data-label="Last quote"><span className="project-coverage-quote-date">{client.quoteDate ? formatDate(client.quoteDate) : "Not recorded"}</span></td>;
@@ -115,7 +121,7 @@ export function ProjectCoverageClientList({ card, activeSegmentId = null, onClea
     <header className="project-coverage-client-list-header"><div><span className="project-coverage-list-kicker">Selected coverage position</span><h2 id="project-coverage-client-list-title">{card.title} <small>(<AnimatedNumber value={card.count} duration={520} delay={80} />)</small></h2><p>{listDescription(card.id)}</p></div><div className="project-coverage-list-summary"><strong><AnimatedNumber value={card.estimatedValue} duration={760} delay={120} format={(value) => formatMoney(Math.round(value))} /></strong><span>{card.valueLabel}</span></div></header>
     {activeSegment && <div className="project-coverage-active-segment" role="status"><span><strong>{activeSegment.label}</strong><small>{segmentedClients.length} client{segmentedClients.length === 1 ? "" : "s"} from the selected card detail</small></span><button type="button" onClick={onClearSegment}>Clear segment</button></div>}
     <ProjectCoverageFilters clients={segmentedClients} activeFilter={activeFilter} onChange={setActiveFilter} />
-    <div className="client-selection-toolbar list-view-toolbar">{visibleClients.length > 0 && <><button type="button" className="client-selection-action" onClick={() => setSelectedIds(allVisibleSelected ? selectedIds.filter((id) => !visibleClients.some((client) => client.clientId === id)) : [...new Set([...selectedIds, ...visibleClients.map((client) => client.clientId)])])}>{allVisibleSelected ? "Clear visible" : "Select visible"}</button>{selectedIds.length > 0 && <><small>{selectedIds.length} selected</small><button type="button" className="client-selection-action" onClick={() => setGhlPreviewOpen(true)}>Preview GHL tasks</button></>}</>}<ListViewSettings view={view} /></div>
+    <div className="client-selection-toolbar list-view-toolbar">{visibleClients.length > 0 && <><button type="button" className="client-selection-action" onClick={() => setSelectedIds(allVisibleSelected ? selectedIds.filter((id) => !visibleClients.some((client) => client.clientId === id)) : [...new Set([...selectedIds, ...visibleClients.map((client) => client.clientId)])])}>{allVisibleSelected ? "Clear visible" : "Select visible"}</button>{selectedIds.length > 0 && <><small>{selectedIds.length} selected</small><button type="button" className="client-selection-action" onClick={() => setGhlPreviewOpen(true)}>Preview GHL tasks</button></>}</>}<button type="button" className="client-selection-action" disabled={ghl.checking || !filteredClients.length} onClick={() => void ghl.refresh(filteredClients.map((client) => client.clientId))}>{ghl.checking ? "Checking GHL…" : "Refresh GHL outreach"}</button><small role="status">{ghl.note}</small><ListViewSettings view={view} /></div>
 
     {visibleClients.length ? <div key={motionKey} className="project-coverage-table-wrap project-coverage-list-motion list-view-table-scroll"><table className="project-coverage-table project-coverage-table-v10953 list-view-configurable" style={{ width: `${Math.max(view.totalWidth, 900)}px` }}><colgroup>{view.rendered.map((column) => <col key={column} style={{ width: `${view.widths[column]}px` }} />)}</colgroup><thead><tr>{view.rendered.map(headerFor)}</tr></thead><tbody>{visibleClients.map((client, index) => <tr key={client.clientId} style={{ "--row-motion-index": index } as CSSProperties}>{view.rendered.map((column) => cellFor(column, client, index))}</tr>)}</tbody></table></div> : <div key={motionKey} className="project-coverage-list-empty project-coverage-list-motion"><span className="project-coverage-empty-pulse" aria-hidden="true" /><strong>No clients match this reason filter.</strong><span>{activeSegment ? `${activeSegment.label} contains ${segmentedClients.length} client${segmentedClients.length === 1 ? "" : "s"} before the reason filter.` : `The selected coverage position still contains ${card.count} qualifying client${card.count === 1 ? "" : "s"}.`}</span><button type="button" onClick={() => setActiveFilter("all")}>Show all project needs</button></div>}
     {sortedClients.length > INITIAL_CLIENT_COUNT && <div className="project-coverage-view-all"><button type="button" onClick={() => setShowAll((current) => !current)}>{showAll ? "Show highest-priority clients" : `View all ${sortedClients.length} clients`}<span aria-hidden="true">{showAll ? "↑" : "→"}</span></button>{!showAll && hiddenCount > 0 && <small>{hiddenCount} more client{hiddenCount === 1 ? "" : "s"} in this filtered list</small>}</div>}

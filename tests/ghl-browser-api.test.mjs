@@ -283,3 +283,49 @@ test("saved contact links survive renames but reject a changed business or locat
   await assert.rejects(() => api.verifyContactLink(contactId, businessId), /expected location/);
   assert.equal(taskReads, 1);
 });
+
+test("outreach uses contact-scoped reads and finds a sent email inside a thread with an inbound reply", async () => {
+  const contactId = "contact-0001";
+  const conversationId = "conversation-0001";
+  const common = { contactId, locationId, conversationId };
+  const paths = [];
+  const api = createGhlBrowserApi({ ...apiConfig, request: async (url, options) => {
+    const parsed = new URL(url);
+    assert.equal(options.method, "GET");
+    paths.push(parsed.pathname);
+    if (parsed.pathname === "/conversations/search") {
+      assert.equal(parsed.searchParams.get("contactId"), contactId);
+      assert.equal(parsed.searchParams.get("locationId"), locationId);
+      return json({ total: 1, conversations: [{ id: conversationId, contactId, locationId }] });
+    }
+    if (parsed.pathname.endsWith("/messages")) {
+      if (parsed.searchParams.has("lastMessageId")) {
+        return json({ messages: { nextPage: false, messages: [
+          { ...common, direction: "outbound", messageType: "TYPE_CALL", dateAdded: "2025-01-03T14:00:00Z", meta: { callStatus: "no-answer" } },
+          { ...common, direction: "outbound", messageType: "TYPE_EMAIL", status: "failed", dateAdded: "2025-01-04T14:00:00Z" },
+        ] } });
+      }
+      return json({ messages: { nextPage: true, lastMessageId: "message-0001", messages: [
+        { ...common, direction: "inbound", messageType: "TYPE_EMAIL", dateAdded: "2025-01-05T14:00:00Z", meta: { email: { messageIds: ["email-0001"] } } },
+      ] } });
+    }
+    assert.equal(parsed.pathname, "/conversations/messages/email/email-0001");
+    return json({ ...common, id: "email-0001", direction: "outbound", status: "sent", dateAdded: "2025-01-02T14:00:00Z", body: "Private content" });
+  } });
+
+  assert.deepEqual(await api.readOutreach(contactId), {
+    lastOutreach: { kind: "Call", date: "2025-01-03T14:00:00.000Z" },
+    lastEmail: { kind: "Email", date: "2025-01-02T14:00:00.000Z" },
+    partial: false,
+  });
+  assert.equal(paths.length, 4);
+});
+
+test("outreach rejects cross-location conversations before requesting their messages", async () => {
+  const contactId = "contact-0001";
+  const api = createGhlBrowserApi({ ...apiConfig, request: async (url) => {
+    assert.equal(new URL(url).pathname, "/conversations/search");
+    return json({ total: 1, conversations: [{ id: "conversation-0001", contactId, locationId: "other-location" }] });
+  } });
+  await assert.rejects(() => api.readOutreach(contactId), /unexpected conversation data/);
+});
