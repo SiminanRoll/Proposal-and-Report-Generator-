@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - src/components/cybersecurity-focus*
+      - src/lib/cybersecurity-focus/**
+      - tests/cybersecurity-focus.test.mjs
       - src/components/prospect-a360-global.tsx
       - src/components/a360-service-icon.tsx
       - src/lib/prospects/a360-service-coverage.ts
@@ -40,7 +43,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - name: A360 coverage, saved estimates, drafts and PDF regressions
-        run: node --test tests/a360-service-coverage.test.mjs tests/a360-autosave-persistence.test.mjs tests/a360-first-time-presentation.test.mjs tests/a360-draft-export.test.mjs tests/far-top-three-priorities.test.mjs
+        run: node --test tests/cybersecurity-focus.test.mjs tests/a360-service-coverage.test.mjs tests/a360-autosave-persistence.test.mjs tests/a360-first-time-presentation.test.mjs tests/a360-draft-export.test.mjs tests/far-top-three-priorities.test.mjs
       - run: npm run build
       - name: Install browser validation tools
         run: |

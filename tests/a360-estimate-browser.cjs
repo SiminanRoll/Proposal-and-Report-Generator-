@@ -306,6 +306,78 @@ async function verifyCybersecurityPresentation(browser) {
   } finally { await context.close(); }
 }
 
+async function verifyCybersecurityFocus(browser) {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true, reducedMotion: "reduce" });
+  try {
+    const fixture = await context.newPage();
+    await fixture.setContent(`<pre>Quote ID #002001
+Project - Hourly
+Qty Description Price Ext. Price
+1 Project Installation $0.01 $0.01
+The $0.01 is a system-generated placeholder. Labor is $125 per hour.
+Project - Hourly Subtotal: $0.01
+
+Advantage 360
+Qty Description Recurring Ext. Recurring
+1 A360 - Site $150.00 $150.00
+7 A360 - Workstation $50.00 $350.00
+Recurring Total: $500.00
+Monthly agreement</pre>`);
+    const pdf = await fixture.pdf();
+    await fixture.close();
+
+    const page = await context.newPage();
+    await page.goto("http://127.0.0.1:4173/generator/");
+    await page.getByRole("link", { name: /Cybersecurity Focus/ }).click();
+    await page.getByLabel("Company", { exact: true }).fill("North Star Example");
+    await page.getByLabel("Contact name", { exact: true }).fill("Sample Contact");
+    await page.getByLabel("Conversation summary").fill("We discussed stronger protection after a suspicious payment email.");
+    await page.getByLabel("Internal notes").fill("PRIVATE INSPECTION MARKER");
+    await page.getByLabel("Work environment").selectOption("remote");
+    await page.getByLabel("Personally owned devices").check();
+    const present = page.getByRole("button", { name: "Open presentation", exact: true });
+    const downloadPdf = page.getByRole("button", { name: "Download client PDF", exact: true });
+    assert.equal(await present.isEnabled(), true, "the proposal is optional");
+    await page.getByLabel("Proposal PDF").setInputFiles({ name: "sample-proposal.pdf", mimeType: "application/pdf", buffer: pdf });
+    await page.getByText("Proposal imported. Review the extracted terms below.", { exact: true }).waitFor();
+    assert.equal(await page.getByLabel("Monthly total").inputValue(), "500.00");
+    assert.equal(await page.getByLabel("Hourly labor rate").inputValue(), "125");
+    assert.equal(await page.getByLabel("One-time total").inputValue(), "");
+    assert.equal(await downloadPdf.isEnabled(), false);
+    assert.equal(await present.isEnabled(), false);
+    await page.getByLabel(/I checked the pricing/).check();
+    assert.equal(await present.isEnabled(), true);
+    await page.getByLabel("Monthly total").fill("500");
+    assert.equal(await present.isEnabled(), false, "editing resets review");
+    await page.getByLabel(/I checked the pricing/).check();
+    await present.click();
+
+    const deck = page.getByRole("dialog", { name: "Cybersecurity Focus presentation" });
+    await deck.getByRole("heading", { name: "A security plan for North Star Example" }).waitFor();
+    assert.equal(await deck.getByRole("button", { name: "Network", exact: true }).count(), 0);
+    await deck.getByRole("button", { name: "Proposal", exact: true }).click();
+    await deck.getByText("$500.00", { exact: true }).waitFor();
+    await deck.getByText("$125.00 / hr", { exact: true }).waitFor();
+    assert.doesNotMatch(await deck.innerText(), /PRIVATE INSPECTION MARKER|\$0\.01/);
+    await page.screenshot({ path: path.join(screenshotDirectory, "cybersecurity-focus-proposal.png") });
+    await deck.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page.waitForURL(/\/project\/\?id=/);
+    await page.getByLabel("Internal notes").waitFor();
+    assert.equal(await page.getByLabel("Internal notes").inputValue(), "PRIVATE INSPECTION MARKER");
+
+    const pending = page.waitForEvent("download");
+    await downloadPdf.click();
+    const file = path.join(screenshotDirectory, "cybersecurity-focus-client.pdf");
+    await (await pending).saveAs(file);
+    assert.equal(fs.readFileSync(file).subarray(0, 5).toString(), "%PDF-");
+    const info = execFileSync("pdfinfo", [file], { encoding: "utf8" });
+    assert.match(info, /Pages:\s+7\b/);
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   assert.ok(fs.existsSync(path.join(staticDirectory, "index.html")), "Build the static application before browser acceptance");
   fs.mkdirSync(screenshotDirectory, { recursive: true });
@@ -380,6 +452,7 @@ async function verifyCybersecurityPresentation(browser) {
     }
     if (!baseline) {
       await verifyCybersecurityPresentation(browser);
+      await verifyCybersecurityFocus(browser);
       for (const item of cases.filter((item) => ["desktop-1440", "long-software", "unknown-server"].includes(item.name))) await verifyPdf(browser, item);
     }
   } finally {
