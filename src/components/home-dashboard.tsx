@@ -16,6 +16,7 @@ type SortDirection = "asc" | "desc";
 const projectCards: Array<{ type: ProjectType; icon: React.ReactNode; title: string; detail: string }> = [
   { type: "ownership-handoff", icon: <OwnershipTransferIcon />, title: "Change of Ownership", detail: "Existing Advantage 360 agreement" },
   { type: "client-report", icon: <DocumentPulseIcon />, title: "Technology Review", detail: "Review technology health" },
+  { type: "cybersecurity-focus", icon: <A360ServiceIcon service="security" />, title: "Advantage 360 – Cybersecurity Focus", detail: "Personalize a presentation and PDF" },
   { type: "prospect-proposal", icon: <ProposalIcon />, title: "Advantage 360 Proposal", detail: "Build a new managed IT proposal" },
   { type: "legacy-modernization", icon: <RefreshDocumentIcon />, title: "Update Existing Proposal", detail: "Refresh an existing quote" },
   { type: "inventory-report", icon: <A360ServiceIcon service="workstations" />, title: "Inventory Report", detail: "Review and mark equipment" },
@@ -34,7 +35,7 @@ const generatorGroups = [
     cards["server-retirement"],
   ] },
   { id: "prospects", title: "Prospects", cards: [
-    cards["prospect-proposal"],
+    cards["prospect-proposal"], cards["cybersecurity-focus"],
     { title: "Advantage 360 Cybersecurity", detail: "Present managed security coverage", href: "/generator/cybersecurity/", icon: <A360ServiceIcon service="security" /> },
     cards["legacy-modernization"],
   ] },
@@ -50,6 +51,7 @@ function formatDate(value: string): string {
 
 function projectTypeLabel(type: ProjectType, a360Conversation = false): string {
   if (a360Conversation) return "A360 conversation";
+  if (type === "cybersecurity-focus") return "A360 Cybersecurity Focus";
   if (type === "ownership-handoff") return "Change of Ownership";
   if (type === "inventory-report") return "Inventory Report";
   if (type === "server-retirement") return "Server Retirement";

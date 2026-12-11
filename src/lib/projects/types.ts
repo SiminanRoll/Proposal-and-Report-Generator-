@@ -1,4 +1,5 @@
 import type { ReviewNextStepMode, ReviewOutcome } from "@/lib/review-outcomes/types";
+import type { CybersecurityFocus } from "@/lib/cybersecurity-focus/content";
 import type { OwnershipAgreement } from "./ownership-handoff";
 import type { ServerRetirementReview } from "../server-retirement/review";
 import type { A360ProspectDiscovery, ProspectEstimate } from "@/lib/prospects/a360";
@@ -10,6 +11,7 @@ export const PROJECT_TYPES = [
   "server-retirement",
   "inventory-report",
   "ownership-handoff",
+  "cybersecurity-focus",
 ] as const;
 
 export type ProjectType = (typeof PROJECT_TYPES)[number];
@@ -456,6 +458,7 @@ export interface Project {
   };
   newOwnership?: NewOwnershipSettings;
   ownershipAgreement?: OwnershipAgreement;
+  cybersecurityFocus?: CybersecurityFocus;
   planningRecommendationMode?: PlanningRecommendationMode;
   planningAppointment?: PlanningAppointment;
   a360Conversation?: A360ConversationRecord;

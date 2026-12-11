@@ -41,7 +41,8 @@
         "legacy-modernization",
         "server-retirement",
         "inventory-report",
-        "ownership-handoff"
+        "ownership-handoff",
+        "cybersecurity-focus"
       ]
     },
     "name": {
@@ -501,6 +502,55 @@
         },
         "questionSetVersion": {
           "type": "string"
+        }
+      }
+    },
+    "cybersecurityFocus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["conversation", "concerns", "goals", "discovery", "internalNotes", "environment", "personalDevices", "remoteOnlySupport", "microsoft", "network", "quote"],
+      "properties": {
+        "conversation": { "type": "string" },
+        "concerns": { "type": "string" },
+        "goals": { "type": "string" },
+        "discovery": { "type": "string" },
+        "internalNotes": { "type": "string" },
+        "environment": { "enum": ["unknown", "remote", "office"] },
+        "personalDevices": { "type": "boolean" },
+        "remoteOnlySupport": { "type": "boolean" },
+        "microsoft": { "type": "boolean" },
+        "network": { "type": "boolean" },
+        "quote": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reference", "source", "lines", "monthly", "oneTime", "hourly", "reviewed"],
+          "properties": {
+            "reference": { "type": "string" },
+            "source": { "type": "string" },
+            "monthly": { "type": "string" },
+            "oneTime": { "type": "string" },
+            "hourly": { "type": "string" },
+            "reviewed": { "type": "boolean" },
+            "warnings": { "type": "array", "items": { "type": "string" } },
+            "lines": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["title", "billing", "quantity", "rate", "total", "detail", "page"],
+                "properties": {
+                  "title": { "type": "string" },
+                  "billing": { "enum": ["monthly", "oneTime", "hourly", "coverage"] },
+                  "quantity": { "type": "string" },
+                  "rate": { "type": "string" },
+                  "total": { "type": "string" },
+                  "detail": { "type": "string" },
+                  "page": { "type": "string" }
+                }
+              }
+            }
+          }
         }
       }
     },

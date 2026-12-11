@@ -23,6 +23,18 @@ export interface ProjectTemplate {
 }
 
 export const PROJECT_TEMPLATES: Record<ProjectType, ProjectTemplate> = {
+  "cybersecurity-focus": {
+    type: "cybersecurity-focus",
+    eyebrow: "New prospect",
+    title: "Advantage 360 – Cybersecurity Focus",
+    shortTitle: "A360 Cybersecurity Focus",
+    description: "Create a personalized cybersecurity presentation with reviewed proposal details.",
+    outcome: "Interactive presentation and PDF",
+    accent: "blue",
+    sources: [],
+    painPointLabel: "Conversation notes",
+    painPointPlaceholder: "",
+  },
   "ownership-handoff": {
     type: "ownership-handoff",
     eyebrow: "Existing client",

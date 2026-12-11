@@ -128,7 +128,7 @@ function normalizeLine(line: CatalogLineItem): CatalogLineItem {
 }
 
 export function normalizeProposalProject(project: Project): Project {
-  if (project.type === "client-report" || project.type === "server-retirement" || project.type === "inventory-report" || project.type === "ownership-handoff") return project;
+  if (project.type === "client-report" || project.type === "server-retirement" || project.type === "inventory-report" || project.type === "ownership-handoff" || project.type === "cybersecurity-focus") return project;
   const sourceItems = Array.isArray(project.catalogItems) && project.catalogItems.length
     ? project.catalogItems.map(normalizeLine)
     : buildDefaultProposalCatalogItems(project.intelligence?.facts ?? [], project.client?.organizationTerm);

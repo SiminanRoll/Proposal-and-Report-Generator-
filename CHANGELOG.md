@@ -1,5 +1,7 @@
 # Unreleased
 
+- Add reusable cybersecurity-focused Advantage 360 workspaces with optional local proposal import, AI-assisted extraction review, a personalized interactive deck, and client PDF export.
+
 - Give the Advantage 360 Cybersecurity presentation distinct slide layouts, keyboard-accessible flip cards, a phishing practice scenario and an interactive network equipment diagram.
 
 - Add an Advantage 360 Cybersecurity presentation to the Prospects section. Review managed security coverage without a client report and continue into the A360 estimate with Cybersecurity selected.

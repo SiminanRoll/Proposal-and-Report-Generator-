@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import type { ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import { A360_CYBERSECURITY_ESTIMATE_EVENT } from "@/lib/prospects/a360-draft-store";
 import { A360ServiceIcon } from "./a360-service-icon";
@@ -74,13 +75,13 @@ const slides = [
   },
 ] as const;
 
-type Point = (typeof slides)[number]["points"][number];
+type Point = { title: string; icon: ComponentProps<typeof A360ServiceIcon>["service"]; detail: string };
 
 function PointIcon({ icon }: { icon: Point["icon"] }) {
   return <span className={styles.icon}><A360ServiceIcon service={icon} /></span>;
 }
 
-function DeviceCards({ points }: { points: (typeof slides)[1]["points"] }) {
+export function DeviceCards({ points }: { points: readonly (Point & { lead?: string })[] }) {
   const [flipped, setFlipped] = useState<string | null>(null);
   return <div className={styles.flipGrid}>
     {points.map(({ icon, title, lead, detail }) => {
@@ -108,11 +109,11 @@ function DeviceCards({ points }: { points: (typeof slides)[1]["points"] }) {
   </div>;
 }
 
-function TopicExplorer({ kind, points }: { kind: "email" | "training" | "network"; points: readonly Point[] }) {
+export function TopicExplorer({ kind, points, labels }: { kind: "email" | "training" | "network"; points: readonly Point[]; labels?: string[] }) {
   const [selected, setSelected] = useState(0);
   const point = points[selected];
-  const notes = kind === "email" ? ["Incoming messages", "Account access", "Outgoing messages"]
-    : kind === "network" ? ["Internet edge", "Wireless", "Wired"] : null;
+  const notes = labels ?? (kind === "email" ? ["Incoming messages", "Account access", "Outgoing messages"]
+    : kind === "network" ? ["Internet edge", "Wireless", "Wired"] : null);
 
   return <div className={styles.explorer} data-kind={kind}>
     {kind === "training" && <div className={styles.scenario}>
