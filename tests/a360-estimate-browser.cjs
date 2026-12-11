@@ -375,7 +375,7 @@ Monthly agreement</pre>`);
     await (await pending).saveAs(file);
     assert.equal(fs.readFileSync(file).subarray(0, 5).toString(), "%PDF-");
     const info = execFileSync("pdfinfo", [file], { encoding: "utf8" });
-    assert.match(info, /Pages:\s+7\b/);
+    assert.match(info, /Pages:\s+5\b/);
   } finally {
     await context.close();
   }

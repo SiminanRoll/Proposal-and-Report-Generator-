@@ -26,7 +26,15 @@ export function cybersecurityFocusPdf(company: string, contact: string, data: Cy
     const points = slide.points.map(point =>
       `<article><h3>${escape(point.title)}</h3><p>${escape(point.detail)}</p></article>`).join("");
     const discussion = slide.question ? `<aside>${escape(slide.question)}</aside>` : "";
-    pages.push({ label: slide.tab, title: slide.title, introduction: slide.intro, body: points + discussion });
+    const previous = pages.at(-1);
+    const canPair = (slide.key === "protection" && previous?.label === "Risks")
+      || ((slide.key === "network" || slide.key === "support") && previous?.label === "Microsoft 365");
+    if (canPair && previous) {
+      previous.label += " · " + slide.tab;
+      previous.body += `<section class="second-topic"><div class="label">${escape(slide.tab)}</div><h2>${escape(slide.title)}</h2><p class="intro">${escape(slide.intro)}</p>${points}${discussion}</section>`;
+    } else {
+      pages.push({ label: slide.tab, title: slide.title, introduction: slide.intro, body: points + discussion });
+    }
     if (slide.key !== "quote" || !quote.reviewed || quoteIssues(quote).length || !hasCommercialTerms(quote)) continue;
     const amounts = investment(quote).map(item => `<div><span>${escape(item.label)}</span><strong>${escape(item.amount)}</strong></div>`).join("");
     const summary = (quote.reference ? `<p class="reference">Proposal ${escape(quote.reference)}</p>` : "")
@@ -38,7 +46,7 @@ export function cybersecurityFocusPdf(company: string, contact: string, data: Cy
       pages.push({ label: "Proposal", title: "Quoted services continued", introduction: "", body: table(quote.lines.slice(offset, offset + 6)) });
     }
   }
-  const html = pages.map((page, i) => `<section data-pdf-page="true" class="pdf-page">
+  const html = pages.map((page, i) => `<section data-pdf-page="true" class="pdf-page${i === 0 ? " cover" : ""}">
     <div class="mast"><b>ADVANTAGE TECHNOLOGIES</b><span>Advantage 360 · Cybersecurity Focus</span></div>
     <div class="label">${escape(page.label)}</div>
     <h1>${escape(page.title)}</h1>
@@ -54,7 +62,12 @@ export function cybersecurityFocusPdf(company: string, contact: string, data: Cy
     .mast{display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:2px solid #196b71;padding-bottom:14px;margin-bottom:34px;color:#153959;font-size:12px}
     .mast b,.label{font-weight:800;letter-spacing:.1em}.mast span{color:#426175}
     .label{font-size:11px;text-transform:uppercase;color:#12665e;margin-bottom:6px}
-    h1{color:#0f2b48;font-size:34px;line-height:1.1;margin:0 0 12px;letter-spacing:-.035em}
+    h1,h2{color:#0f2b48;font-size:34px;line-height:1.1;margin:0 0 12px;letter-spacing:-.035em}
+    .cover h1{font-size:44px;max-width:23ch}
+    .cover .intro{margin-bottom:30px;font-size:16px}
+    .second-topic{border-top:2px solid #2b827a;margin-top:22px;padding-top:18px}
+    .second-topic h2{font-size:26px}
+    .second-topic .intro{margin-bottom:12px}
     .recipient{font-size:13px;margin:0 0 9px;color:#426175}.intro{font-size:15px;white-space:pre-line;margin:0 0 20px}
     article{border-top:1px solid #d3e2e9;padding:13px 0}article h3{font-size:16px;color:#163955;margin:0 0 4px}
     article p,aside{white-space:pre-line;margin:0}aside{border-left:3px solid #2b827a;background:#eef8f6;padding:12px 15px;margin-top:12px;color:#21524f}
