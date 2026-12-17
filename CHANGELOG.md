@@ -1,5 +1,7 @@
 # Unreleased
 
+- Use Technology Health Review branding for Current Client Advantage 360, with portrait downloads, widescreen slides and unnumbered service headings.
+
 - Add Current Client Advantage 360 with local screenshot reading, editable agreement lines and an extended-price-only presentation and PDF.
 
 - Search Compass and saved reviews or add one to five locations manually. Attach and restore inventory independently per location, with review-local evidence for the presentation and PDF.
