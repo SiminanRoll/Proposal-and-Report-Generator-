@@ -20,11 +20,13 @@ export function ReportCompanyDetailsBridge() {
   useEffect(() => {
     let currentTarget: HTMLElement | null = null;
     let currentClientId = "";
+    let currentProjectId = "";
 
     const sync = () => {
       const target = document.querySelector<HTMLElement>("[data-company-tools]");
       if (target !== currentTarget) {
         currentTarget = target;
+        currentProjectId = "";
         setMenuTarget(target);
       }
 
@@ -38,6 +40,8 @@ export function ReportCompanyDetailsBridge() {
       }
       const params = new URLSearchParams(window.location.search);
       const projectId = params.get("id")?.trim() || "";
+      if (projectId === currentProjectId) return;
+      currentProjectId = projectId;
       const project = projectId ? getProject(projectId) : undefined;
       const value = project?.intelligence.facts.find((fact) => fact.key === "compass.clientId")?.value;
       const nextClientId = typeof value === "string" ? value : "";
@@ -45,7 +49,7 @@ export function ReportCompanyDetailsBridge() {
         currentClientId = nextClientId;
         setClientId(nextClientId);
       }
-      if (!target || !nextClientId) setOpen(false);
+      if (!nextClientId) setOpen(false);
     };
 
     sync();

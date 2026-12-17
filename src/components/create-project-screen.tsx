@@ -186,7 +186,7 @@ export function CreateProjectScreen({
               <label><span>Workspace name</span><input value={projectName} onChange={(event: ChangeEvent<HTMLInputElement>) => setProjectName(event.target.value)} placeholder={`${clientName || "Client"} — ${template.shortTitle}`} /></label>
               <label><span>Primary contact</span><input value={contactName} onChange={(event: ChangeEvent<HTMLInputElement>) => setContactName(event.target.value)} placeholder="Name" /></label>
               <label><span>Contact role</span><input value={contactRole} onChange={(event: ChangeEvent<HTMLInputElement>) => setContactRole(event.target.value)} placeholder="Office manager, owner, administrator" /></label>
-              <label><span>Contact email</span><input type="email" value={contactEmail} onChange={(event: ChangeEvent<HTMLInputElement>) => setContactEmail(event.target.value)} placeholder="name@company.com" /></label>
+              <label><span>Contact email</span><input type="email" aria-label="Contact email" value={contactEmail} onChange={(event: ChangeEvent<HTMLInputElement>) => setContactEmail(event.target.value)} placeholder="name@company.com" /></label>
               <label><span>Contact phone</span><input type="tel" value={contactPhone} onChange={(event: ChangeEvent<HTMLInputElement>) => setContactPhone(event.target.value)} placeholder="Phone" /></label>
               </div>
             </details>
@@ -202,7 +202,7 @@ export function CreateProjectScreen({
             </div>
             <div className="source-stack">
               {snapshot && <label className="wide-field"><span>Inventory source</span>
-                <select value={inventoryMode} disabled={processing} onChange={(event) => {
+                <select aria-label="Inventory source" value={inventoryMode} disabled={processing} onChange={(event) => {
                   setInventoryMode(event.target.value);
                   setSourceFiles((current) => ({ ...current, ["scalepad-pdf"]: [] }));
                 }}>
