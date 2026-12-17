@@ -288,6 +288,42 @@ async function verify() {
       localStorage.setItem("client-compass.current-dataset.v1", JSON.stringify(snapshot));
     });
     await page.goto(origin + "/create/?type=client-report");
+    const recent = page.locator(".recent-projects li a");
+    await recent.first().waitFor();
+    assert.equal(await recent.count(), 1);
+    assert.equal(await recent.first().getAttribute("href"), "/project/?id=synthetic-thr");
+    const contacts = page.locator(".client-contact-fields");
+    assert.equal(await contacts.evaluate(el => el.open), false);
+    await contacts.locator("summary").click();
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const geometry = await page.locator(".client-setup-card").evaluate(card => {
+        const bounds = card.getBoundingClientRect();
+        const fields = Array.from(card.querySelectorAll(".client-contact-fields input"), el => el.getBoundingClientRect());
+        return {
+          inputs: fields.map(field => Math.round(field.width)),
+          inside: fields.every(field => field.left >= bounds.left && field.right <= bounds.right + 1),
+          checkbox: card.querySelector('input[type="checkbox"]').getBoundingClientRect().width,
+          overflow: card.scrollWidth - card.clientWidth,
+        };
+      });
+      console.log("Review layout", width, JSON.stringify(geometry));
+      assert.equal(geometry.inputs.length, 5);
+      assert.ok(geometry.inputs.every(size => size >= 160) && geometry.inside);
+      assert.ok(geometry.checkbox <= 24 && geometry.overflow <= 1);
+      await page.locator(".client-setup-card").screenshot({ path: path.join(output, "setup-" + width + ".png") });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("button", { name: "New Ownership", exact: true }).click();
+    await page.locator('input[type="url"]').waitFor();
+    await page.getByRole("button", { name: "Standard review", exact: true }).click();
+    await page.locator(".optional-files summary").click();
+    await page.getByRole("heading", { name: "Huntress report" }).waitFor();
+    await recent.first().click();
+    await page.waitForURL("**/project/?id=synthetic-thr");
+    await page.goto(origin + "/create/?type=inventory-report");
+    await page.getByText("No saved inventory reports on this device yet.").waitFor();
+    await page.goto(origin + "/create/?type=client-report");
     await page.getByPlaceholder("Search by company, contact, email or city").fill("Madison Casey");
     await page.getByRole("button", { name: /Current inventory example/ }).click();
     await page.getByText("Client Compass inventory connected", { exact: true }).waitFor();
