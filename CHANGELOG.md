@@ -1,5 +1,7 @@
 # Unreleased
 
+- Highlight standby server recovery and the recovery target for current Advantage 360 agreements with a BDR device.
+
 - Use Technology Health Review branding for Current Client Advantage 360, with portrait downloads, widescreen slides and unnumbered service headings.
 
 - Add Current Client Advantage 360 with local screenshot reading, editable agreement lines and an extended-price-only presentation and PDF.

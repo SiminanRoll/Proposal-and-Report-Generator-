@@ -6,7 +6,7 @@ const products: Record<string, [string, string]> = {
   server: ["Server management", "We monitor server health and manage updates for the systems that run your applications and files."],
   serverdiscount: ["Multi-server credit", "This credit reduces the combined monthly cost of managing multiple servers."],
   ws: ["Workstation management", "We monitor computers and apply operating system updates and security patches."],
-  bdr: ["Backup and disaster recovery", "We monitor backups and help restore access to your systems after a server failure."],
+  bdr: ["Backup and disaster recovery", "Your BDR device backs up the covered server and can run a temporary copy if that server fails."],
   firewall: ["Managed firewall", "We maintain the firewall that controls traffic into your network, including software updates and warranty coverage."],
   switch: ["Network switch", "We manage and maintain the switch that connects wired devices across your office."],
   switchpoe: ["Power over Ethernet switch", "The managed switch carries data and supplies power to compatible network devices."],

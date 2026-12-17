@@ -452,6 +452,7 @@ async function verify() {
       const sheet = await agreement.getPage(n);
       assert.deepEqual(sheet.view,[0,0,612,792]);
       const copy = (await sheet.getTextContent()).items.map(item=>item.str).join(" ");
+      assert.doesNotMatch(copy,/standby server|30 minutes/i);
       assert.doesNotMatch(copy,/four s|\b0[1-4]\b/i);
       assert.ok((await sheet.getOperatorList()).fnArray.filter(op=>op===renderer.OPS.paintImageXObject).length >= 2);
       if (n===1) for (const word of ["Simple","Stable","Secure","Supported"]) assert.ok(copy.includes(word));
@@ -466,6 +467,20 @@ async function verify() {
     await page.getByLabel("Slide 2").waitFor();
     await button("Close").click();
     assert.deepEqual(errors, []);
+    await button("+ Add line").click();
+    const bdr = page.locator(".cp-line").last();
+    await bdr.getByLabel("Service",{exact:true}).fill("Backup and disaster recovery");
+    await bdr.getByLabel("Description").fill("Managed BDR device");
+    await bdr.getByLabel("Extended price ($)",{exact:true}).fill("100");
+    await page.getByLabel(/I verified the client/).check();
+    const protectedPlan = await download(page, button("Download PDF"), "bdr.pdf");
+    const protectedPdf = await renderer.getDocument({data:new Uint8Array(protectedPlan),isEvalSupported:false}).promise;
+    const guide = (await (await protectedPdf.getPage(2)).getTextContent()).items.map(item=>item.str).join(" ").replace(/\s+/g," ");
+    assert.match(guide,/standby server/i);
+    assert.match(guide,/30 minutes/);
+    assert.match(guide,/less than an hour/);
+    await protectedPdf.destroy();
+    console.log("Verified conditional BDR standby and recovery target.");
     console.log("Verified local agreement OCR, quantity multiplication, credit, verification, PDF and slides.");
     console.log("Verified standalone, reopened worksheet, mobile width, optional THR navigation, PDF preview, and all three PDF downloads.");
   } catch (error) {

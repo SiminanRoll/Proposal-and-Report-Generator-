@@ -80,22 +80,44 @@ export function agreementPdf({ client, lines }: Agreement, slides = false) {
   });
   label("Your agreement determines which equipment, services and subscriptions are covered.",w/2,h-70,slides ? 12 : 10,muted,false,width,1,"center");
   const scope = a360ServiceCoverage(emptyA360Prospect(), { includeLifecyclePlanning: true });
+  // Saved agreements store editable display names, not the original product ID.
+  const hasBdr = lines.some(line => Number(line.quantity) > 0 && Number(line.extended) >= 0 &&
+    /^(?:a360[-_ ]?)?(?:bdr(?: device| appliance)?|backup (?:and|&) disaster recovery(?: \(bdr\))?)$/i.test(line.name.trim().replace(/\s+/g," ")));
+  const recoveryTitle = "A standby server keeps your office working";
+  const recovery = "Your backup and disaster recovery (BDR) device saves copies of your covered server. If that server fails, our team can start a temporary copy on the BDR device so your staff can use key applications and files while we repair or replace the server.";
+  const timing = "We aim to restore access in about 30 minutes, with a goal of less than an hour. Actual timing depends on the backup and the outage. Waiting for a replacement server without a standby could take days.";
   const cards = [
     ...scope.services.filter(s => ["support","security","guidance"].includes(s.key)),
     { title: "Devices and network", detail: "We monitor covered computers, servers and network equipment, apply updates and troubleshoot wired and wireless connections." },
+    hasBdr ? { title: "Standby server protection", detail: "If your covered server fails, we can run a temporary copy on your BDR device while the main server is repaired or replaced." } :
     { title: "Backup and recovery", detail: "We monitor scheduled backups for covered systems. Your backup option determines how files or servers can be restored after an outage." },
     { title: "Software, cloud and vendors", detail: "We work with software and internet providers to resolve issues and help manage covered email, Microsoft 365 and remote access services." },
   ];
   page("How we support your team","Service guide");
-  cards.forEach((card,i) => {
+  if (hasBdr && !slides) {
+    panel(margin,99,width,152,"#eff7ff","#bcd7fa");
+    label(recoveryTitle,margin+16,124,16,blue,true,width-32);
+    label(recovery,margin+16,145,11.5,navy,false,width-32,4);
+    label(timing,margin+16,204,11.5,navy,true,width-32,3);
+  }
+  const compact = hasBdr && !slides;
+  const visibleCards = compact ? cards.filter(card => card.title !== "Standby server protection") : cards;
+  visibleCards.forEach((card,i) => {
     const x = margin + (slides ? i%2*(col+14) : 0);
-    const y = slides ? 129 + Math.floor(i/2)*110 : 106 + i*98;
+    const y = slides ? 129 + Math.floor(i/2)*110 : compact ? 261 + i*87 : 106 + i*98;
     const cw = slides ? col : width;
-    panel(x,y,cw,slides ? 102 : 88,i%2 ? "#f6faff" : "#ffffff");
+    panel(x,y,cw,slides ? 102 : compact ? 80 : 88,i%2 ? "#f6faff" : "#ffffff");
     label(card.title,x+16,y+26,slides ? 16 : 14,navy,true,cw-32);
-    label(card.detail,x+16,y+46,slides ? 14 : 11.5,muted,false,cw-32,3);
+    label(card.detail,x+16,y+(compact ? 44 : 46),slides ? 14 : compact ? 11 : 11.5,muted,false,cw-32,3);
   });
   label("Onsite work and new projects may be billed separately. Your agreement sets the scope of service.",w/2,h-70,slides ? 12 : 10,muted,false,width,1,"center");
+  if (hasBdr && slides) {
+    page(recoveryTitle,"Backup and disaster recovery");
+    label(recovery,margin+18,173,20,navy,false,width-36,5);
+    panel(margin,301,width,139,"#eff7ff","#bcd7fa");
+    label("Recovery target",margin+18,334,19,blue,true);
+    label(timing,margin+18,365,18,navy,false,width-36,3);
+  }
   const limit = slides ? 5 : 10;
   for (let start = 0; start < lines.length; start += limit) {
     page("Your monthly services","Agreement details");
