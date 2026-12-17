@@ -1,5 +1,7 @@
 # Unreleased
 
+- Search Compass and saved reviews or add one to five locations manually. Attach and restore inventory independently per location, with review-local evidence for the presentation and PDF.
+
 - Fix contact field sizing, simplify review setup and show recent workspaces for the current category below each creation form.
 
 - Start reports and proposals from saved client details, choose one inventory source, and group optional controls for preparation and delivery.

@@ -31,7 +31,7 @@ const cards = Object.fromEntries(projectCards.map(({ type, ...card }) => [type, 
 const generatorGroups = [
   { id: "clients", title: "Clients", cards: [
     cards["client-report"], cards["ownership-handoff"],
-    { title: "Multi-Practice Technology Review", detail: "Combine completed reviews", href: "/generator/combined/", icon: <MultiPracticeIcon /> },
+    { title: "Multi-Practice Technology Review", detail: "Review 1–5 locations with individual inventories", href: "/generator/combined/", icon: <MultiPracticeIcon /> },
     cards["server-retirement"],
   ] },
   { id: "prospects", title: "Prospects", cards: [
