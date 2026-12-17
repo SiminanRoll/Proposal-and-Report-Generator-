@@ -359,7 +359,7 @@ async function verify() {
     await upload(1).setInputFiles(csvFile(data));
     await row(1).getByText(/2 devices/).waitFor();
     await button("Restore original").click();
-    await row(1).getByText(/1 devices/).waitFor();
+    await row(1).getByText(/1 device\b/).waitFor();
     await upload(1).setInputFiles(csvFile(data));
     await row(1).getByText(/2 devices/).waitFor();
     await page.locator("#practice-search").fill("South");
@@ -368,7 +368,7 @@ async function verify() {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([header.split(","), "Example,South,SOUTH-PC,Workstation,HP,ProDesk,SYN-SOUTH,Windows 11 Pro".split(",")]), "Inventory");
     await upload(2).setInputFiles({ name: "South.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) });
-    await row(2).getByText(/1 devices/).waitFor();
+    await row(2).getByText(/1 device\b/).waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.locator(".location-builder").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -379,7 +379,7 @@ async function verify() {
     await page.reload();
     await summary.first().waitFor();
     assert.match(await summary.nth(0).innerText(), /2 asset entries/);
-    assert.match(await summary.nth(1).innerText(), /1 asset entries/);
+    assert.match(await summary.nth(1).innerText(), /1 asset entry/);
     assert.equal(await page.evaluate(key => localStorage.getItem(key), storageKey), originalStore);
     await button("Open full-screen presentation").click();
     await page.getByRole("dialog", { name: "Multi-practice Technology Health Review" }).waitFor();
@@ -396,12 +396,40 @@ async function verify() {
     const pdfBuffer = await sample.pdf();
     await sample.close();
     await upload(1).setInputFiles({ name: "ScalePad.pdf", mimeType: "application/pdf", buffer: pdfBuffer });
-    await row(1).getByText(/1 devices/).waitFor();
+    await row(1).getByText(/1 device\b/).waitFor();
     await button("Create review").click();
     await summary.first().waitFor();
     assert.equal(await summary.count(), 1);
     assert.deepEqual(errors, []);
     console.log("Verified single-location ScalePad lifecycle PDF.");
+    await page.evaluate(() => {
+      const key = "client-compass.current-dataset.v1";
+      const snapshot = JSON.parse(localStorage.getItem(key));
+      snapshot.locations = Array.from({ length: 5 }, (_, i) => ({ ...snapshot.locations[0], id: "office-" + i, name: "Office " + i }));
+      snapshot.devices = snapshot.locations.map((site, i) => ({ ...snapshot.devices[0], locationId: site.id, id: "agent-" + i, name: "OFFICE-" + i }));
+      localStorage.setItem(key, JSON.stringify(snapshot));
+    });
+    await page.goto(origin + "/generator/combined/");
+    await search.fill("Current inventory example");
+    await button("Add all 5 locations").click();
+    assert.equal(await page.locator(".location-row").count(), 5);
+    assert.equal(await button("+ Add manually").count(), 0);
+    await upload(3).setInputFiles(csvFile(data));
+    await row(3).getByText(/2 devices/).waitFor();
+    await button("Create review").click();
+    await summary.first().waitFor();
+    assert.deepEqual((await summary.allInnerTexts()).map(t => Number(t.match(/(\d+) asset/)[1])), [1, 1, 2, 1, 1]);
+    await page.goto(origin + "/generator/combined/");
+    await search.fill("Current inventory example");
+    await page.locator(".location-result").first().click();
+    await upload(1).setInputFiles(csvFile(data));
+    await row(1).getByText(/2 devices/).waitFor();
+    await button("Create review").click();
+    await summary.first().waitFor();
+    assert.match(await summary.first().innerText(), /2 asset entries/);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), storageKey), originalStore);
+    assert.deepEqual(errors, []);
+    console.log("Verified five-site Compass selection, isolated override and unchanged original saved review.");
     console.log("Verified standalone, reopened worksheet, mobile width, optional THR navigation, PDF preview, and all three PDF downloads.");
   } catch (error) {
     await page.screenshot({ path: path.join(output, "failure.png") });

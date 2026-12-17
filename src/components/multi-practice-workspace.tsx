@@ -68,7 +68,7 @@ export function MultiPracticeWorkspace() {
     if (rows.length + items.length > 5) { setError("Choose up to five locations."); return; }
     if (items.some(item => rows.some(row => row.id === item.id))) { setError("That location is already included."); return; }
     if (!ownerLabel.trim()) setOwnerLabel(owner);
-    setRows([...rows, ...items]);
+    setRows(current => [...current, ...items]);
     setQuery("");
     setError("");
   }
@@ -89,7 +89,7 @@ export function MultiPracticeWorkspace() {
     if (!ready) return;
     try {
       const locations = packLocations(rows);
-      const review = newMultiPracticeReview([], ownerLabel || rows[0].name, title, includeBudget);
+      const review = newMultiPracticeReview([], ownerLabel.trim() || rows[0].name, title, includeBudget);
       review.locationRecords = locations;
       review.projectIds = rows.map(row => row.id);
       const picked = resolveLocations(review, projects);
@@ -165,7 +165,7 @@ export function MultiPracticeWorkspace() {
             <div className="location-line">
               <strong>Location {index + 1}</strong>
               <button className="location-link" disabled={row.loading} onClick={() => {
-                setRows(rows.filter(item => item.id !== row.id));
+                setRows(current => current.filter(item => item.id !== row.id));
                 if (rows.length === 1) setOwnerLabel("");
                 setError("");
               }}>Remove</button>
@@ -175,14 +175,14 @@ export function MultiPracticeWorkspace() {
             <div className="location-line">
               <div role="status">
                 <b>{row.loading ? "Reading inventory…" : row.upload ? row.upload.name : row.snapshot ? "Compass inventory" : row.original ? "Saved review · " + new Date(row.original.updatedAt).toLocaleDateString() : "Inventory required"}</b>
-                <small>{count} devices{row.upload ? " · Used only for this location" : ""}</small>
+                <small>{count} {count === 1 ? 'device' : 'devices'}{row.upload ? " · Used only for this location" : ""}</small>
               </div>
               <div className="location-line">
                 {row.upload && <button className="location-link" disabled={row.loading} onClick={() => update(row.id, { upload: undefined, error: "" })}>{row.original || row.snapshot ? "Restore original" : "Remove file"}</button>}
-                <button className="multi-button" disabled={row.loading} onClick={event => event.currentTarget.parentElement?.querySelector("input")?.click()}>
+                <button className="multi-button" disabled={row.loading} onClick={() => document.getElementById("site-file-" + index)?.click()}>
                   {row.upload ? "Replace file" : count ? "Override inventory" : "Attach inventory"}
                 </button>
-                <input type="file" hidden aria-label={`Location ${index + 1} inventory`} accept=".pdf,.csv,.tsv,.xls,.xlsx,.xlsm,.xlsb"
+                <input id={"site-file-" + index} type="file" hidden aria-label={`Location ${index + 1} inventory`} accept=".pdf,.csv,.tsv,.xls,.xlsx,.xlsm,.xlsb"
                   onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void attach(row, file); }} />
               </div>
             </div>
@@ -231,7 +231,7 @@ export function MultiPracticeWorkspace() {
       </section>
       {saved.length > 0 && <section className="multi-card">
         <h2>Saved combined reviews</h2>
-        <div className="multi-saved">{saved.map((item) => <div key={item.id} className="multi-saved-row"><div><b>{item.ownerLabel}</b><small>{item.projectIds.length} location(s) · {item.title}</small></div><div><button className="multi-button" onClick={() => open(item)}>Open</button><button className="multi-button ghost" onClick={() => remove(item.id)}>Delete</button></div></div>)}</div>
+        <div className="multi-saved">{saved.map((item) => <div key={item.id} className="multi-saved-row"><div><b>{item.ownerLabel}</b><small>{item.projectIds.length} {item.projectIds.length === 1 ? 'location' : 'locations'} · {item.title}</small></div><div><button className="multi-button" onClick={() => open(item)}>Open</button><button className="multi-button ghost" onClick={() => remove(item.id)}>Delete</button></div></div>)}</div>
       </section>}
     </> : <>
       <section className="multi-card">
@@ -239,7 +239,7 @@ export function MultiPracticeWorkspace() {
           <div className="multi-toolbar"><button className="multi-button ghost" onClick={close}>All combined reviews</button><button className="multi-button" onClick={reconfirm}>Reconfirm source versions</button></div>
         </div>
         {report && <>
-          <div className="multi-practice-list">{report.practices.map((p) => <div className="multi-practice-summary" key={p.id}><strong>{p.name}</strong><span>{p.assetCount} asset entries · {p.lifecycle.overdue} replace now · {p.lifecycle.dueSoon} plan soon · {p.os.attention} OS concerns</span><small>Source updated {new Date(p.sourceUpdatedAt).toLocaleDateString()}</small></div>)}</div>
+          <div className="multi-practice-list">{report.practices.map((p) => <div className="multi-practice-summary" key={p.id}><strong>{p.name}</strong><span>{p.assetCount} {p.assetCount === 1 ? 'asset entry' : 'asset entries'} · {p.lifecycle.overdue} replace now · {p.lifecycle.dueSoon} plan soon · {p.os.attention} OS concerns</span><small>Source updated {new Date(p.sourceUpdatedAt).toLocaleDateString()}</small></div>)}</div>
           {report.errors.length > 0 && <div className="multi-error"><strong>Review not ready:</strong> {report.errors.map((message, index) => <p key={index}>{message}</p>)}</div>}
           {report.warnings.length > 0 && <details className="multi-warnings"><summary>{report.warnings.length} source disclosure(s) to review</summary>{report.warnings.map((message, index) => <p key={index}>{message}</p>)}</details>}
           <div className="multi-toolbar bottom">
