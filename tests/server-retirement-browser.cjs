@@ -285,6 +285,14 @@ async function verify() {
       const snapshot = { schemaVersion: 1, clients: [client], devices: [device], locations: [{ id: "main", clientId, name: "Main office" }],
         findings: [], summaries: [{ clientId, clientName: client.name, priorityScore: 0, priorityTier: "Monitor", totalEstimatedValue: 0, topDrivers: [], opportunities: [] }],
         importedAt: "2026-12-01T12:00:00Z", importSourceName: "Synthetic device fixture", importSummary: {} };
+      const group = { ...client, id: "office-group", name: "Five office group", city: "Franklin", primaryContact: "Sam" };
+      snapshot.clients.push(group);
+      snapshot.summaries.push({ ...snapshot.summaries[0], clientId: group.id, clientName: group.name });
+      for (let i = 0; i < 5; i++) {
+        const site = { id: "office-" + i, name: "Office " + i, clientId: group.id };
+        snapshot.locations.push(site);
+        snapshot.devices.push({ ...device, clientId: group.id, locationId: site.id, id: "agent-" + i, name: "OFFICE-" + i });
+      }
       localStorage.setItem("client-compass.current-dataset.v1", JSON.stringify(snapshot));
     });
     await page.goto(origin + "/create/?type=client-report");
@@ -402,15 +410,8 @@ async function verify() {
     assert.equal(await summary.count(), 1);
     assert.deepEqual(errors, []);
     console.log("Verified single-location ScalePad lifecycle PDF.");
-    await page.evaluate(() => {
-      const key = "client-compass.current-dataset.v1";
-      const snapshot = JSON.parse(localStorage.getItem(key));
-      snapshot.locations = Array.from({ length: 5 }, (_, i) => ({ ...snapshot.locations[0], id: "office-" + i, name: "Office " + i }));
-      snapshot.devices = snapshot.locations.map((site, i) => ({ ...snapshot.devices[0], locationId: site.id, id: "agent-" + i, name: "OFFICE-" + i }));
-      localStorage.setItem(key, JSON.stringify(snapshot));
-    });
     await page.goto(origin + "/generator/combined/");
-    await search.fill("Current inventory example");
+    await search.fill("Five office group");
     await button("Add all 5 locations").click();
     assert.equal(await page.locator(".location-row").count(), 5);
     assert.equal(await button("+ Add manually").count(), 0);
