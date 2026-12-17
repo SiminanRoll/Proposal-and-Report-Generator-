@@ -1,5 +1,9 @@
 # Unreleased
 
+- Start reports and proposals from saved client details, choose one inventory source, and group optional controls for preparation and delivery.
+- Omit unassessed Huntress monitoring from technology scores, slides and PDFs. Require detailed device inventory for client reports.
+- Search by contact or location when selecting clients and segment exceptions.
+
 - Add reusable cybersecurity-focused Advantage 360 workspaces with optional local proposal import, AI-assisted extraction review, a personalized interactive deck, and client PDF export.
 
 - Give the Advantage 360 Cybersecurity presentation distinct slide layouts, keyboard-accessible flip cards, a phishing practice scenario and an interactive network equipment diagram.

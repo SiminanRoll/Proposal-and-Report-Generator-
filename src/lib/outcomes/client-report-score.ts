@@ -3,7 +3,7 @@ import { scoreHipaaAssessment } from "@/lib/hipaa/engine";
 import { factNumber, inventoryReportDevices, lifecycleSummary, osSupportStatus, osSupportSummary, reportableLifecycleDevices } from "./client-report-data";
 
 export interface ClientReportScores {
-  security: number;
+  security: number | null;
   network: number;
   hipaa: number | null;
   overall: number;
@@ -34,6 +34,13 @@ export function scoreTone(value: number): "strong" | "good" | "developing" | "at
   if (value >= 60) return "developing";
   if (value >= 40) return "attention";
   return "critical";
+}
+
+export function hasHuntressMetrics(project: Project): boolean {
+  return Boolean(project.intelligence?.facts.some(({ key, value }) =>
+    /^huntress\.(eventsAnalyzed|entitiesProtected|canaryFiles|signalsInvestigated|incidentsReported|signalsDetected)$/.test(key)
+    && (typeof value === "number" || (typeof value === "string" && value.trim() !== ""))
+    && Number.isFinite(Number(value))));
 }
 
 export function clientReportScores(project: Project): ClientReportScores {
@@ -81,7 +88,8 @@ export function clientReportScores(project: Project): ClientReportScores {
   // safeguards conversation. A fully recorded review contributes only 15% to
   // technology health, so unverified self-reports cannot dominate device facts.
   // Unknown and not-applicable answers are NEVER treated as failed controls.
-  const weighted = (security * 0.5) + (network * 0.5);
+  const monitored = hasHuntressMetrics(project);
+  const weighted = monitored ? (security * 0.5) + (network * 0.5) : network;
   const baselineOverall = clamp(weighted);
   const reviewComplete = Boolean(project.type === "client-report" && hipaa
     && hipaa.notYetAssessedCount === 0 && hipaa.assessedQuestionCount > 0);
@@ -91,7 +99,7 @@ export function clientReportScores(project: Project): ClientReportScores {
     : clamp((baselineOverall * 0.85) + (reviewScore * 0.15));
 
   return {
-    security,
+    security: monitored ? security : null,
     network,
     hipaa: hipaa?.overall ?? null,
     overall,

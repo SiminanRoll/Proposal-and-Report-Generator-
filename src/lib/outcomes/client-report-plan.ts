@@ -211,7 +211,8 @@ export function clientReportPlanActions(project: Project): ClientReportPlanActio
         owner: "Advantage + Client",
         tone: "steady",
       },
-      {
+      ...(project.intelligence.facts.some((item) => item.key === "huntress.incidentsReported")
+        ? [{
         id: "monitor-security-activity",
         title: "Continue routine security monitoring",
         detail: incidents > 0 && incidentResponseComplete
@@ -221,8 +222,9 @@ export function clientReportPlanActions(project: Project): ClientReportPlanActio
           : "Maintain current monitoring and response coverage, with no additional security follow-up required from this reporting period.",
         timing: "Ongoing",
         owner: "Advantage",
-        tone: "steady",
-      },
+        tone: "steady" as const,
+      }]
+        : []),
       {
         id: "next-review-checkpoint",
         title: "Set the next technology review checkpoint",

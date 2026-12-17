@@ -30,6 +30,7 @@ async function scoringUnderTest() {
 function project(answers, remaining) {
   return {
     type: "client-report",
+    intelligence: { facts: [{ key: "huntress.eventsAnalyzed", value: 200 }] },
     mockFacts: {
       "huntress.eventsAnalyzed": 200,
       "huntress.entitiesProtected": 10,
@@ -76,6 +77,12 @@ test("premium score reveal leads the questionnaire summary", () => {
 
 test("incomplete/unknown conversations preserve baseline, complete ones update THR", async () => {
   const score = await scoringUnderTest();
+  const inventoryOnly = score.clientReportScores({
+    ...project(50, 4), mockFacts: {}, intelligence: { facts: [] },
+  });
+  assert.equal(inventoryOnly.security, null);
+  assert.equal(inventoryOnly.baselineOverall, inventoryOnly.network);
+  assert.equal(inventoryOnly.overall, 100);
   const incomplete = score.clientReportScores(project(50, 4));
   assert.equal(incomplete.baselineOverall, 100);
   assert.equal(incomplete.overall, 100);

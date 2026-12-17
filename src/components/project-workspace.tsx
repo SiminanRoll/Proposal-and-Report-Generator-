@@ -1,5 +1,7 @@
 "use client";
 
+import { inventoryReportDevices } from "@/lib/outcomes/client-report-data";
+import { hasHuntressMetrics } from "@/lib/outcomes/client-report-score";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
@@ -74,7 +76,7 @@ function SourceWorkspaceRow({ source, busy, onAttach, onDetach }: { source: Sour
       <span className={source.required ? "required-tag" : "optional-tag"}>{source.required ? "Required" : "Optional"}</span>
       <input ref={inputRef} hidden type="file" multiple={source.multiple} accept={source.acceptedExtensions.join(",")} onChange={(event: ChangeEvent<HTMLInputElement>) => { const files = Array.from(event.target.files ?? []) as File[]; if (files.length) void onAttach(source, files); event.currentTarget.value = ""; }} />
       <button className="button secondary compact" disabled={busy} type="button" onClick={() => inputRef.current?.click()}><FileIcon />{source.files.length ? (source.multiple ? "Add" : "Replace") : "Attach"}</button>
-      {source.files.length > 0 && !source.required && ["far-brief", "remote-access-inventory"].includes(source.kind) && <button className="button secondary compact" disabled={busy} type="button" onClick={() => void onDetach(source)}>Remove file</button>}
+      {source.files.length > 0 && !source.required && ["far-brief", "remote-access-inventory", "huntress-pdf"].includes(source.kind) && <button className="button secondary compact" disabled={busy} type="button" onClick={() => void onDetach(source)}>Remove file</button>}
     </div>
   );
 }
@@ -133,7 +135,9 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
       .filter((item) => rank.has(item.key))
       .sort((a, b) => (rank.get(a.key) ?? 99) - (rank.get(b.key) ?? 99));
   }, [project]);
-  const hasOutcome = project ? outcomeReady(project) : false;
+  const missingInventory = useMemo(() => project?.type === "client-report" && !project.a360Conversation
+    && inventoryReportDevices(project).length === 0, [project]);
+  const hasOutcome = project ? outcomeReady(project) && !missingInventory : false;
 
   useEffect(() => {
     if (!project || project.type !== "client-report") return;
@@ -188,12 +192,13 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
     } catch (error) {
       setSaved(false);
       setSaveError(error instanceof Error ? error.message : "This change could not be saved in browser storage.");
-      return;
+      return false;
     }
     setProject(next);
     setSaveError("");
     setSaved(true);
     window.setTimeout(() => setSaved(false), 1400);
+    return true;
   }
 
   if (currentProject.type === "cybersecurity-focus") {
@@ -221,26 +226,26 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
         records.push(sourceFileRecord(file, undefined, error instanceof Error ? error.message : "Source analysis failed.", fileId));
       }
     }
-    if (!source.multiple && source.files.length) {
-      try { await deleteLocalSourceFiles(source.files.map((file) => file.id)); } catch { /* Keep the project record even if cache cleanup fails. */ }
-    }
+
     const nextFiles = source.multiple ? [...source.files, ...records] : records.slice(0, 1);
     const nextSources = currentProject.sources.map((item) => item.id === source.id ? withSourceFiles(item, nextFiles) : item);
     const intelligenceRebuilt = projectWithRebuiltIntelligence({ ...currentProject, sources: nextSources, findings: [], recommendations: [], presentation: { ...currentProject.presentation, executiveSummary: "" } });
     const inventoryRebuilt = currentProject.manualInventory ? withManualInventory(intelligenceRebuilt, currentProject.manualInventory.devices) : intelligenceRebuilt;
     const withAccounts = source.kind === "remote-access-inventory" ? withImportedRemoteAccess(inventoryRebuilt) : inventoryRebuilt;
     const rebuilt = hasOutcome ? projectWithBuiltOutcome(withAccounts) : withAccounts;
-    update(rebuilt);
+    if (update(rebuilt) && !source.multiple && source.files.length) {
+      try { await deleteLocalSourceFiles(source.files.map((file) => file.id)); } catch { /* Saved report takes priority. */ }
+    }
     setBusySourceId("");
   }
 
   async function detachOptionalSource(source: SourceDocument) {
-    if (source.required || !["far-brief", "remote-access-inventory"].includes(source.kind)) return;
+    if (source.required || !["far-brief", "remote-access-inventory", "huntress-pdf"].includes(source.kind)) return;
     const files = source.files.map((file) => file.id);
     const sources = currentProject.sources.map((item) => item.id === source.id ? withSourceFiles(item, []) : item);
     const refreshed = projectWithRebuiltIntelligence({ ...currentProject, sources, findings: [], recommendations: [], presentation: { ...currentProject.presentation, executiveSummary: "" } });
     const inventory = currentProject.manualInventory ? withManualInventory(refreshed, currentProject.manualInventory.devices) : refreshed;
-    update(hasOutcome ? projectWithBuiltOutcome(inventory) : inventory);
+    if (!update(hasOutcome ? projectWithBuiltOutcome(inventory) : inventory)) return;
     try { await deleteLocalSourceFiles(files); } catch { /* Keep the updated review even when cache cleanup fails. */ }
   }
 
@@ -339,6 +344,7 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
   }
 
   function createOutcome() {
+    if (missingInventory || busySourceId || reprocessingSources) return;
     // No FAR means no extra step, and no FAR-specific report section.
     if (currentProject.type === "client-report") {
       const attachedFar = currentProject.sources.find((source) => source.kind === "far-brief" && source.files.length > 0);
@@ -389,16 +395,17 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
   return (
     <div className="workspace-page">
       {streamlinedReport ? <header className="report-workspace-header">
-        <Link className="report-workspace-back" href="/">← Workspaces</Link>
+        <Link className="report-workspace-back" href="/generator/">← Workspaces</Link>
         <div className="report-workspace-identity">
           <span className="report-workspace-avatar" aria-hidden="true">{currentProject.client.name.trim().slice(0, 2).toUpperCase()}</span>
           <div><h1>{currentProject.client.name}</h1><div className="report-workspace-meta"><label><span>Client wording</span><select value={isPresetOrganizationTerm(currentProject.client.organizationTerm || "practice") ? (currentProject.client.organizationTerm || "practice").toLowerCase() : "__custom__"} onChange={(event: ChangeEvent<HTMLSelectElement>) => { const selected = event.target.value; if (selected === "__custom__") { const custom = window.prompt("Enter the word you want to use for this organization:", "organization"); if (custom?.trim()) updateOrganizationTerm(custom); return; } updateOrganizationTerm(selected); }} aria-label="How to refer to the organization"><option value="practice">Practice</option><option value="firm">Firm</option><option value="hospital">Hospital</option><option value="business">Business</option><option value="organization">Organization</option><option value="__custom__">Custom term…</option></select></label><span className={`save-indicator ${saved ? "visible" : ""}`}>Saved</span></div></div>
         </div>
-        {canEditReportAppointment && <div className="report-workspace-appointment">
+        {canEditReportAppointment && <details className="report-workspace-appointment">
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Appointment in this report</summary>
           <div className="report-workspace-appointment-heading"><strong>Appointment in this report</strong><span>Reschedule the date, time, time zone or Technology Consultant. Changes appear in the presentation and next PDF. Update the calendar booking separately.</span></div>
           <OnsitePlanningScheduler project={currentProject} onUpdate={update} variant="toolbar"
             title="Schedule a Technology Consultant review" copy="Confirm the date and time of the next review." outcomes={[]}/>
-        </div>}
+        </details>}
       </header> : <div className="workspace-header">
         <div><Link className="back-link" href="/">← Workspaces</Link><span className={`accent-text-${currentTemplate.accent}`}>{currentTemplate.eyebrow}</span><h1>{currentProject.client.name}</h1><input className="project-name-input" value={currentProject.name} onChange={(event: ChangeEvent<HTMLInputElement>) => update({ ...currentProject, name: event.target.value })} aria-label="Workspace name" /><label className="organization-term-control"><span>Client wording</span><div className="organization-term-picker compact"><select value={isPresetOrganizationTerm(currentProject.client.organizationTerm || "practice") ? (currentProject.client.organizationTerm || "practice").toLowerCase() : "__custom__"} onChange={(event: ChangeEvent<HTMLSelectElement>) => { const selected = event.target.value; if (selected === "__custom__") { const custom = window.prompt("Enter the word you want to use for this organization:", "organization"); if (custom?.trim()) updateOrganizationTerm(custom); return; } updateOrganizationTerm(selected); }} aria-label="How to refer to the organization"><option value="practice">Practice</option><option value="firm">Firm</option><option value="hospital">Hospital</option><option value="business">Business</option><option value="organization">Organization</option><option value="__custom__">Custom term…</option></select>{!isPresetOrganizationTerm(currentProject.client.organizationTerm || "practice") && <input value={currentProject.client.organizationTerm || ""} onChange={(event: ChangeEvent<HTMLInputElement>) => updateOrganizationTerm(event.target.value)} placeholder="Custom term" aria-label="Custom organization term" />}</div></label></div>
         <div className="workspace-header-actions"><span className={`save-indicator ${saved ? "visible" : ""}`}>Saved</span><span className={`status-pill status-${currentProject.status}`}>{statusLabel(currentProject)}</span><button className="button secondary" type="button" onClick={async () => { await deleteProject(currentProject.id); window.location.assign("/"); }}>Delete</button></div>
@@ -424,15 +431,19 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
         <div className={`rail-step ${hasOutcome ? "complete" : !openExceptions.length ? "active" : ""}`}><span>{hasOutcome ? <CheckIcon /> : "3"}</span><strong>Package</strong><small>{hasOutcome ? "Ready" : "Generate"}</small></div>
       </div>}
 
+      {missingInventory && <div className="inline-warning" role="alert">
+        This report needs device rows. Attach a device spreadsheet or a ScalePad report with detailed inventory.
+        <button className="button secondary compact" type="button" onClick={openSourceDrawer}>Open sources</button>
+      </div>}
       {!hasOutcome && <section className="generator-command-center" aria-label="Generator controls">
         {currentProject.type === "client-report" && !newOwnershipPackage && <ServerRetirementToggle checked={currentProject.includeServerRetirement === true}
           onChange={(checked) => update({ ...currentProject, includeServerRetirement: checked })} />}
         <div className="generator-command-group"><span>1 · Data</span><div><button className="button secondary compact" type="button" onClick={openSourceDrawer}><FileIcon /> Sources & attachments</button><button className="button secondary compact" disabled={!attachedSources || reprocessingSources} type="button" onClick={() => void reprocessCachedSources()}><SparkIcon />{reprocessingSources ? "Refreshing…" : "Refresh source data"}</button></div></div>
         {!newOwnershipPackage && <div className="generator-command-group planning-mode-group"><span>2 · Planned next step</span><div className="planning-mode-toggle" role="group" aria-label="Recommended planning format"><button type="button" className={planningRecommendationMode(currentProject) === "onsite-review" ? "active" : ""} aria-pressed={planningRecommendationMode(currentProject) === "onsite-review"} onClick={() => setPlanningRecommendationMode("onsite-review")}>Onsite review</button><button type="button" className={planningRecommendationMode(currentProject) === "remote-consultation" ? "active" : ""} aria-pressed={planningRecommendationMode(currentProject) === "remote-consultation"} onClick={() => setPlanningRecommendationMode("remote-consultation")}>Remote consultation</button><button type="button" className={planningRecommendationMode(currentProject) === "hourly-onsite-service" ? "active" : ""} aria-pressed={planningRecommendationMode(currentProject) === "hourly-onsite-service"} onClick={() => setPlanningRecommendationMode("hourly-onsite-service")}>Hourly onsite</button><button type="button" className={planningRecommendationMode(currentProject) === "no-action-needed" ? "active" : ""} aria-pressed={planningRecommendationMode(currentProject) === "no-action-needed"} onClick={() => setPlanningRecommendationMode("no-action-needed")}>No immediate project</button></div></div>}
-        <div className="generator-command-group generator-command-primary"><span>{newOwnershipPackage ? "2" : "3"} · Package</span><div><button className="button primary" type="button" disabled={openExceptions.length > 0 || refreshingFar} onClick={createOutcome}>{refreshingFar ? "Reading FAR…" : "Generate"} {newOwnershipPackage ? "new ownership package" : currentProject.type === "client-report" ? "client report" : "proposal"} <ArrowIcon /></button></div></div>
+        <div className="generator-command-group generator-command-primary"><span>{newOwnershipPackage ? "2" : "3"} · Package</span><div><button className="button primary" type="button" disabled={missingInventory || Boolean(busySourceId) || reprocessingSources || openExceptions.length > 0 || refreshingFar} onClick={createOutcome}>{refreshingFar ? "Reading FAR…" : "Generate"} {newOwnershipPackage ? "new ownership package" : currentProject.type === "client-report" ? "client report" : "proposal"} <ArrowIcon /></button></div></div>
       </section>}
 
-      {!hasOutcome && <section className={`intelligence-hero accent-${currentTemplate.accent}`}><div><span className="eyebrow"><SparkIcon /> Source review</span><h2>{openExceptions.length ? `The sources did most of the work. Confirm ${openExceptions.length} item${openExceptions.length === 1 ? "" : "s"}.` : "Everything needed to build the finished package is ready."}</h2><p>{currentProject.intelligence.sourceSummaries.map((item) => item.summary).join(" ") || "Attach the required material to begin."}</p></div><div className="intelligence-score"><strong>{processedFiles}</strong><span>files understood</span></div></section>}
+      {!hasOutcome && !missingInventory && <section className={`intelligence-hero accent-${currentTemplate.accent}`}><div><span className="eyebrow"><SparkIcon /> Source review</span><h2>{openExceptions.length ? `The sources did most of the work. Confirm ${openExceptions.length} item${openExceptions.length === 1 ? "" : "s"}.` : "Everything needed to build the finished package is ready."}</h2><p>{currentProject.intelligence.sourceSummaries.map((item) => item.summary).join(" ") || "Attach the required material to begin."}</p></div><div className="intelligence-score"><strong>{processedFiles}</strong><span>files understood</span></div></section>}
 
       {hasOutcome && (newOwnershipPackage ? <NewOwnershipExperience project={currentProject} onUpdate={update} onOpenSources={openSourceDrawer} onOpenHipaa={() => setHipaaReviewOpen(true)} onDelete={async () => { await deleteProject(currentProject.id); window.location.assign("/"); }} onReprocessSources={() => void reprocessCachedSources()} reprocessingSources={reprocessingSources} canReprocessSources={attachedSources > 0} initialPresent={autoPresent} /> : <OutcomeExperience saveError={saveError} project={currentProject} onUpdate={update} onOpenSources={openSourceDrawer} onOpenHipaa={() => setHipaaReviewOpen(true)} onDelete={async () => { await deleteProject(currentProject.id); window.location.assign("/"); }} onReprocessSources={() => void reprocessCachedSources()} reprocessingSources={reprocessingSources} canReprocessSources={attachedSources > 0} onSetPlanningMode={setPlanningRecommendationMode} initialPresent={autoPresent} />)}
 
@@ -442,7 +453,11 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
             {openExceptions.length > 0 ? (
               <section className="workspace-card exception-card" id="confirmation-items"><div className="workspace-card-heading"><div><span className="section-kicker">Minimal input</span><h2>Confirm only what the sources cannot know.</h2><p>Suggested answers are prefilled when the source provides a useful starting point.</p></div><div className="readiness-ring warning"><strong>{openExceptions.length}</strong><span>remaining</span></div></div><div className="exception-list">{openExceptions.map((item) => <ExceptionRow key={item.id} item={item} onResolve={(value) => resolve(item, value)} />)}</div></section>
             ) : (
-              <section className={`create-outcome-card accent-${currentTemplate.accent}`}><span className="section-kicker">Ready</span><h2>Build the polished package.</h2><p>Use the consolidated controls above to confirm the planned next step and generate the finished report or proposal.</p></section>
+              <section className={`create-outcome-card accent-${currentTemplate.accent}`}>
+                <h2>{missingInventory ? "Inventory required" : "Ready to generate"}</h2>
+                {currentProject.type === "client-report" && <p>{hasHuntressMetrics(currentProject)
+                  ? "Monitoring activity will be included." : "Monitoring activity is omitted from the report and score."}</p>}
+              </section>
             )}
 
             <section className="workspace-card"><div className="workspace-card-heading"><div><span className="section-kicker">At a glance</span><h2>What we found</h2><p>The useful facts are already organized. Supporting evidence stays available below.</p></div></div>{visibleFacts.length ? <div className="fact-grid">{visibleFacts.map((item) => <div className={`fact-card category-${item.category}`} key={item.id}><span>{item.label}</span><strong>{factDisplayValue(item.value)}</strong>{item.confidence !== "high" && <small>{item.confidence} confidence</small>}</div>)}</div> : <div className="empty-inline"><SparkIcon /><div><strong>No structured facts yet</strong><span>Attach or replace a source to run intelligence.</span></div></div>}</section>
@@ -472,9 +487,10 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
       {!streamlinedReport && <details ref={sourceDrawerRef} className="technical-drawer" open={sourceDrawerOpen} onToggle={(event) => setSourceDrawerOpen(event.currentTarget.open)}>
         <summary><span><strong>Source intelligence</strong><small>Facts, evidence, and attached files</small></span><span>Open details</span></summary>
         <div className="technical-drawer-body">
+          <section className="workspace-card source-detail-card"><div className="workspace-card-heading"><div><span className="section-kicker">Source files</span><h2>Attached material</h2><p>Add or replace a file when needed. Replacing or reprocessing a source refreshes the generated outcome.</p></div>{attachedSources > 0 && <button className="button secondary compact" disabled={reprocessingSources} type="button" onClick={() => void reprocessCachedSources()}><SparkIcon />{reprocessingSources ? "Reprocessing…" : "Reprocess cached sources"}</button>}</div><div className="workspace-source-list">{currentProject.sources.map((source) => <SourceWorkspaceRow key={source.id} source={source} busy={busySourceId === source.id} onAttach={attachAndAnalyze} onDetach={detachOptionalSource} />)}</div><div className="source-analysis-list">{currentProject.sources.flatMap((source) => source.files).map((file) => <details key={file.id}><summary><span>{file.name}</span><small>{formatFileSize(file.size)} · {file.analysis?.sourceType ?? file.status}</small></summary><div className="source-analysis-body"><p>{file.analysis?.summary || file.error || "Attached and awaiting analysis."}</p>{file.analysis?.highlights.length ? <ul>{file.analysis.highlights.map((highlight) => <li key={highlight}>{highlight}</li>)}</ul> : null}{file.analysis?.warnings.length ? <div className="source-warning">{file.analysis.warnings.join(" ")}</div> : null}</div></details>)}</div></section>
           {technicalSourceFacts.length > 0 && <section className="workspace-card technical-source-card"><div className="workspace-card-heading"><div><span className="section-kicker">Shared technical truth</span><h2>Technical source precedence</h2><p>Internal source details show which system supplied each technical field. These labels are not included in the client-facing report.</p></div></div><div className="technical-source-grid">{technicalSourceFacts.map((item) => <article className="technical-source-item" key={item.id}><span>{item.label}</span><strong>{factDisplayValue(item.value)}</strong><small>{item.evidence}</small></article>)}</div></section>}
           {currentProject.intelligence.findingCandidates.length > 0 && <section className="workspace-card"><div className="workspace-card-heading"><div><span className="section-kicker">Report-ready insights</span><h2>Evidence-backed findings</h2><p>These are the technical findings used to build the client-facing story.</p></div></div><div className="finding-grid">{currentProject.intelligence.findingCandidates.map((item) => <article className={`finding-card severity-${item.severity}`} key={item.id}><div><span>{item.category}</span><em>{item.severity}</em></div><h3>{item.title}</h3><p>{item.clientSummary}</p><details><summary>Evidence</summary><small>{item.evidence}</small></details></article>)}</div></section>}
-          <section className="workspace-card source-detail-card"><div className="workspace-card-heading"><div><span className="section-kicker">Source files</span><h2>Attached material</h2><p>Add or replace a file when needed. Replacing or reprocessing a source refreshes the generated outcome.</p></div>{attachedSources > 0 && <button className="button secondary compact" disabled={reprocessingSources} type="button" onClick={() => void reprocessCachedSources()}><SparkIcon />{reprocessingSources ? "Reprocessing…" : "Reprocess cached sources"}</button>}</div><div className="workspace-source-list">{currentProject.sources.map((source) => <SourceWorkspaceRow key={source.id} source={source} busy={busySourceId === source.id} onAttach={attachAndAnalyze} onDetach={detachOptionalSource} />)}</div><div className="source-analysis-list">{currentProject.sources.flatMap((source) => source.files).map((file) => <details key={file.id}><summary><span>{file.name}</span><small>{formatFileSize(file.size)} · {file.analysis?.sourceType ?? file.status}</small></summary><div className="source-analysis-body"><p>{file.analysis?.summary || file.error || "Attached and awaiting analysis."}</p>{file.analysis?.highlights.length ? <ul>{file.analysis.highlights.map((highlight) => <li key={highlight}>{highlight}</li>)}</ul> : null}{file.analysis?.warnings.length ? <div className="source-warning">{file.analysis.warnings.join(" ")}</div> : null}</div></details>)}</div></section>
+
           <FarEvidenceEditor project={currentProject} onUpdate={update} />
         </div>
       </details>}

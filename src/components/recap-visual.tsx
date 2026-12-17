@@ -50,7 +50,7 @@ export function RecapVisual({ project }: { project: Project }) {
         </div>
       </article>
 
-      <article className={styles.panel + " " + styles.security} data-status={securityState} aria-label="Cybersecurity outcome">
+      {incidentsReported && <article className={styles.panel + " " + styles.security} data-status={securityState} aria-label="Cybersecurity outcome">
         <div className={styles.eyebrow}>CYBERSECURITY</div>
         <div className={styles.securityHero}>
           <span className={styles.securityIcon} aria-hidden="true">◇</span>
@@ -62,7 +62,7 @@ export function RecapVisual({ project }: { project: Project }) {
         {securityState === "training" && <span className={styles.incidentPill} role="status" aria-label={`${incidents} security incidents reported; cybersecurity training advised`}>
           <span aria-hidden="true">⚠</span> {incidents} incident{incidents === 1 ? "" : "s"} reported
         </span>}
-      </article>
+      </article>}
 
       <article className={styles.panel + " " + styles.questions} aria-label="Security question outcomes">
         <div className={styles.eyebrow}>SECURITY QUESTIONS</div>

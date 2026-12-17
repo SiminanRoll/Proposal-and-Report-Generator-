@@ -17,7 +17,7 @@ function block(source, start, end) {
 test("v1.9.8 finished-report layout remains intact in Client Compass 1.1.0", () => {
   assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
   assert.match(workspace, /report-workspace-header/);
-  assert.match(outcome, /report-status-strip/);
+  assert.match(outcome, /Report sections and pricing/);
   assert.match(outcome, /report-main-cards/);
   assert.match(outcome, /report-summary-card/);
   assert.match(outcome, /report-plan-card/);
@@ -28,8 +28,8 @@ test("v1.9.8 finished-report layout remains intact in Client Compass 1.1.0", () 
 });
 
 test("v1.9.8 source and HIPAA controls open focused editors instead of permanent report sections", () => {
-  assert.match(outcome, /className="report-status-item sources"[\s\S]*onOpenSources/);
-  assert.match(outcome, /className=\{`report-status-item hipaa/);
+  assert.match(outcome, /onClick=\{onOpenSources\}>\s*Sources/);
+  assert.match(outcome, /onClick=\{onOpenHipaa\}>\s*Security questions/);
   assert.match(workspace, /source-editor-modal/);
   assert.match(workspace, /SourceWorkspaceRow/);
   assert.match(workspace, /hipaa-editor-modal/);

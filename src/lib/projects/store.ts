@@ -55,7 +55,15 @@ function withCurrentSourceSlots(project: Project): Project {
   const template = getProjectTemplate(project.type);
   const present = new Set(current.map((source) => source.kind));
   const added = template.sources.filter((requirement) => !present.has(requirement.kind)).map((requirement) => sourceRequirementState(requirement));
-  return added.length ? { ...project, sources: [...current, ...added] } : project;
+  const sources = [...current, ...added];
+  if (project.type !== "client-report") return added.length ? { ...project, sources } : project;
+  const huntress = sources.find((source) => source.kind === "huntress-pdf");
+  if (huntress) huntress.required = false;
+  if (huntress && !huntress.files.length && Array.isArray(project.intelligence?.exceptions)) {
+    project.intelligence.exceptions = project.intelligence.exceptions.filter((item) =>
+      item.key !== "clientReport.huntressClassification" && item.key !== "source.huntress-pdf.missing");
+  }
+  return { ...project, sources };
 }
 
 function parseProjects(raw: string | null): Project[] {
@@ -68,7 +76,7 @@ function parseProjects(raw: string | null): Project[] {
       const value = item as Record<string, unknown>;
       if (value.schemaVersion === 2 && "id" in value) {
         const project = value as unknown as Project;
-        const normalized = normalizeProposalProject({ ...project, includeCyberInsuranceReference: project.includeCyberInsuranceReference === true, reviewOutcome: normalizeReviewOutcome((project as Project & { reviewOutcome?: unknown }).reviewOutcome), planningRecommendationMode: project.planningRecommendationMode === "remote-consultation" || project.planningRecommendationMode === "no-action-needed" ? project.planningRecommendationMode : "onsite-review", client: { ...project.client, organizationTerm: normalizeOrganizationTerm(project.client?.organizationTerm) }, hipaa: normalizeHipaaAssessment(project) });
+        const normalized = normalizeProposalProject({ ...project, includeCyberInsuranceReference: project.includeCyberInsuranceReference === true, reviewOutcome: normalizeReviewOutcome((project as Project & { reviewOutcome?: unknown }).reviewOutcome), planningRecommendationMode: project.planningRecommendationMode === "hourly-onsite-service" || project.planningRecommendationMode === "remote-consultation" || project.planningRecommendationMode === "no-action-needed" ? project.planningRecommendationMode : "onsite-review", client: { ...project.client, organizationTerm: normalizeOrganizationTerm(project.client?.organizationTerm) }, hipaa: normalizeHipaaAssessment(project) });
         return [withCurrentSourceSlots(normalized)];
       }
       const migrated = migrateV1(value);
@@ -213,7 +221,7 @@ export async function importProjectsBackup(file: File): Promise<number> {
     const value = item as Record<string, unknown>;
     if (value.schemaVersion === 2 && typeof value.id === "string" && typeof value.type === "string" && isProjectType(value.type)) {
       const project = value as unknown as Project;
-      const normalized = normalizeProposalProject({ ...project, includeCyberInsuranceReference: project.includeCyberInsuranceReference === true, reviewOutcome: normalizeReviewOutcome((project as Project & { reviewOutcome?: unknown }).reviewOutcome), planningRecommendationMode: project.planningRecommendationMode === "remote-consultation" || project.planningRecommendationMode === "no-action-needed" ? project.planningRecommendationMode : "onsite-review", client: { ...project.client, organizationTerm: normalizeOrganizationTerm(project.client?.organizationTerm) }, hipaa: normalizeHipaaAssessment(project) });
+      const normalized = normalizeProposalProject({ ...project, includeCyberInsuranceReference: project.includeCyberInsuranceReference === true, reviewOutcome: normalizeReviewOutcome((project as Project & { reviewOutcome?: unknown }).reviewOutcome), planningRecommendationMode: project.planningRecommendationMode === "hourly-onsite-service" || project.planningRecommendationMode === "remote-consultation" || project.planningRecommendationMode === "no-action-needed" ? project.planningRecommendationMode : "onsite-review", client: { ...project.client, organizationTerm: normalizeOrganizationTerm(project.client?.organizationTerm) }, hipaa: normalizeHipaaAssessment(project) });
       return [withCurrentSourceSlots(normalized)];
     }
     const migrated = migrateV1(value);

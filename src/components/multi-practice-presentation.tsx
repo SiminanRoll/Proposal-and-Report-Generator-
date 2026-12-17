@@ -181,7 +181,7 @@ export function MultiPracticePresentation({ data, projects, onClose, onDownloadP
   pdfBusy: boolean;
 }) {
   const sections = useMemo<Section[]>(() => [
-    "overview", "security",
+    "overview", ...(data.practices.some((p) => p.securityEvidence) ? ["security" as const] : []),
     ...(data.practices.some((p) => p.bdrCount > 0) ? ["backup" as const] : []),
     "lifecycle", "details",
     ...(data.practices.some((p) => p.hipaaEnabled) ? ["hipaa" as const] : []),
