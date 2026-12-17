@@ -3,7 +3,7 @@ import { jsPDF } from "jspdf";
 import { ADVANTAGE_360_PILLARS } from "./advantage-360-pillars";
 import { a360ServiceCoverage } from "./prospects/a360-service-coverage";
 import { emptyA360Prospect } from "./prospects/a360";
-import { dollars, total, type Agreement } from "./current-a360";
+import { dollars, service, total, type Agreement } from "./current-a360";
 
 export function agreementPdf({ client, lines }: Agreement, slides = false) {
   const format = slides ? [960, 540] : [612, 792];
@@ -81,11 +81,12 @@ export function agreementPdf({ client, lines }: Agreement, slides = false) {
   label("Your agreement determines which equipment, services and subscriptions are covered.",w/2,h-70,slides ? 12 : 10,muted,false,width,1,"center");
   const scope = a360ServiceCoverage(emptyA360Prospect(), { includeLifecyclePlanning: true });
   // Saved agreements store editable display names, not the original product ID.
-  const hasBdr = lines.some(line => Number(line.quantity) > 0 && Number(line.extended) >= 0 &&
-    /^(?:a360[-_ ]?)?(?:bdr(?: device| appliance)?|backup (?:and|&) disaster recovery(?: \(bdr\))?)$/i.test(line.name.trim().replace(/\s+/g," ")));
+  const isBdr = (line: Agreement["lines"][number]) => Number(line.quantity) > 0 && Number(line.extended) >= 0 &&
+    /^(?:a360[-_ ]?)?(?:bdr(?: device| appliance)?|backup (?:and|&) disaster recovery(?: \(bdr\))?)$/i.test(line.name.trim().replace(/\s+/g," "));
+  const hasBdr = lines.some(isBdr);
   const recoveryTitle = "A standby server keeps your office working";
   const recovery = "Your backup and disaster recovery (BDR) device saves copies of your covered server. If that server fails, our team can start a temporary copy on the BDR device so your staff can use key applications and files while we repair or replace the server.";
-  const timing = "We aim to restore access in about 30 minutes, with a goal of less than an hour. Actual timing depends on the backup and the outage. Waiting for a replacement server without a standby could take days.";
+  const timing = "Our goal is to restore access in less than an hour, sometimes in as little as 30 minutes. Timing depends on the backup and the outage. Without a standby server, your office could be down for days.";
   const cards = [
     ...scope.services.filter(s => ["support","security","guidance"].includes(s.key)),
     { title: "Devices and network", detail: "We monitor covered computers, servers and network equipment, apply updates and troubleshoot wired and wireless connections." },
@@ -134,7 +135,8 @@ export function agreementPdf({ client, lines }: Agreement, slides = false) {
       doc.setDrawColor(gray).line(margin,y+step,w-margin,y+step);
       label(line.name,name,y+23,slides ? 15 : 11,navy,true,qty-name-(slides ? 62 : 40),2);
       label(line.quantity,qty,y+27,slides ? 14 : 11,muted,false,slides ? 55 : 37,1,"right");
-      label(line.description,desc,y+15,slides ? 13 : 10,muted,false,detailWidth,3);
+      const legacyBdr = isBdr(line) && line.description === "We monitor backups and help restore access to your systems after a server failure.";
+      label(legacyBdr ? service("bdr").description : line.description,desc,y+15,slides ? 13 : 10,muted,false,detailWidth,3);
       const cents = Math.round(Number(line.extended)*100);
       label(dollars(cents),price,y+27,slides ? 16 : 12,cents < 0 ? "#007761" : navy,true,slides ? 135 : 92,1,"right");
     });
