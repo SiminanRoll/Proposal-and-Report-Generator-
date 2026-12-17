@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import type { CompassDataset } from "@/lib/compass/types";
 import {
+  segmentAudience,
+  segmentIncludesClient,
   SEGMENT_RULE_FIELDS,
   SEGMENT_RULE_GROUPS,
   SEGMENT_STAT_OPTIONS,
@@ -63,10 +65,12 @@ export function SegmentEditorDialog({ open, segment, dataset, onClose, onSave, o
   const [error, setError] = useState("");
   useEffect(() => { if (open) { setClientFilter(""); setDraft(segment ? structuredClone(segment) : null); setError(""); } }, [open, segment]);
   const sortedClients = useMemo(() => (dataset?.clients || []).slice().sort((left, right) => left.name.localeCompare(right.name)), [dataset]);
+  const audience = useMemo(() => open ? segmentAudience(dataset) : [], [open, dataset]);
   const visibleClients = sortedClients.filter((client) => !clientFilter || matchesClient(client, clientFilter)
     || draft?.includeClientIds.includes(client.id) || draft?.excludeClientIds.includes(client.id));
   if (!open || !draft) return null;
 
+  const matchCount = audience.filter((metrics) => segmentIncludesClient(draft, metrics)).length;
   const updateRule = (ruleId: string, patch: Partial<SegmentDefinition["rules"][number]>) => {
     setDraft((current) => current ? { ...current, rules: current.rules.map((rule) => rule.id === ruleId ? { ...rule, ...patch } : rule) } : current);
   };
@@ -104,12 +108,12 @@ export function SegmentEditorDialog({ open, segment, dataset, onClose, onSave, o
         </div>
 
         <details className="segment-editor-section">
-          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Color and icon</summary>
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Color &amp; icon · {draft.title || "Segment"}</summary>
           <div className="segment-color-row"><input type="color" value={draft.color} onChange={(event) => setDraft({ ...draft, color: event.target.value })} aria-label="Segment color" />{COLORS.map((color) => <button type="button" key={color} className={draft.color.toLowerCase() === color.toLowerCase() ? "is-selected" : ""} style={{ background: color }} aria-label={`Use ${color}`} onClick={() => setDraft({ ...draft, color })} />)}</div>
           <div className="segment-icon-row">{ICONS.map((icon) => <button type="button" key={icon} className={draft.icon === icon ? "is-selected" : ""} onClick={() => setDraft({ ...draft, icon })}><SegmentIcon name={icon} /><span>{icon}</span></button>)}</div>
         </details>
 
-        <section className="segment-editor-section"><div className="segment-editor-section-heading"><div><span className="compass-kicker">Enrollment</span><h3>Rules</h3><p>Build with device age, device counts, operating system, opportunity, workflow, or client details.</p></div><label className="segment-match-mode"><span>Match</span><select value={draft.matchMode} onChange={(event) => setDraft({ ...draft, matchMode: event.target.value === "any" ? "any" : "all" })}><option value="all">All rules</option><option value="any">Any rule</option></select></label></div>
+        <section className="segment-editor-section"><div className="segment-editor-section-heading"><div><span className="compass-kicker">Enrollment</span><h3>Rules</h3><strong role="status">{matchCount} of {audience.length} clients match</strong><p>Build with device age, device counts, operating system, opportunity, workflow, or client details.</p></div><label className="segment-match-mode"><span>Match</span><select value={draft.matchMode} onChange={(event) => setDraft({ ...draft, matchMode: event.target.value === "any" ? "any" : "all" })}><option value="all">All rules</option><option value="any">Any rule</option></select></label></div>
           <div className="segment-rule-list">{draft.rules.map((rule) => {
             const operators = ruleOperators(rule.field);
             const kind = segmentFieldKind(rule.field);
@@ -144,7 +148,7 @@ export function SegmentEditorDialog({ open, segment, dataset, onClose, onSave, o
         </section>
 
         <details className="segment-editor-section">
-          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Card statistics · {draft.stats.length}/3</summary>
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Tracked stats · {draft.stats.length}/3</summary>
           <div className="segment-stat-options">{SEGMENT_STAT_OPTIONS.map((stat) => <label key={stat.id} className={draft.stats.includes(stat.id) ? "is-selected" : ""}><input type="checkbox" checked={draft.stats.includes(stat.id)} disabled={!draft.stats.includes(stat.id) && draft.stats.length >= 3} onChange={() => toggleStat(stat.id)} /><span>{stat.label}</span></label>)}</div>
         </details>
 

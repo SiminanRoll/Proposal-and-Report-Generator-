@@ -192,12 +192,13 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
     } catch (error) {
       setSaved(false);
       setSaveError(error instanceof Error ? error.message : "This change could not be saved in browser storage.");
-      return;
+      return false;
     }
     setProject(next);
     setSaveError("");
     setSaved(true);
     window.setTimeout(() => setSaved(false), 1400);
+    return true;
   }
 
   if (currentProject.type === "cybersecurity-focus") {
@@ -225,16 +226,16 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
         records.push(sourceFileRecord(file, undefined, error instanceof Error ? error.message : "Source analysis failed.", fileId));
       }
     }
-    if (!source.multiple && source.files.length) {
-      try { await deleteLocalSourceFiles(source.files.map((file) => file.id)); } catch { /* Keep the project record even if cache cleanup fails. */ }
-    }
+
     const nextFiles = source.multiple ? [...source.files, ...records] : records.slice(0, 1);
     const nextSources = currentProject.sources.map((item) => item.id === source.id ? withSourceFiles(item, nextFiles) : item);
     const intelligenceRebuilt = projectWithRebuiltIntelligence({ ...currentProject, sources: nextSources, findings: [], recommendations: [], presentation: { ...currentProject.presentation, executiveSummary: "" } });
     const inventoryRebuilt = currentProject.manualInventory ? withManualInventory(intelligenceRebuilt, currentProject.manualInventory.devices) : intelligenceRebuilt;
     const withAccounts = source.kind === "remote-access-inventory" ? withImportedRemoteAccess(inventoryRebuilt) : inventoryRebuilt;
     const rebuilt = hasOutcome ? projectWithBuiltOutcome(withAccounts) : withAccounts;
-    update(rebuilt);
+    if (update(rebuilt) && !source.multiple && source.files.length) {
+      try { await deleteLocalSourceFiles(source.files.map((file) => file.id)); } catch { /* Saved report takes priority. */ }
+    }
     setBusySourceId("");
   }
 
@@ -244,7 +245,7 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
     const sources = currentProject.sources.map((item) => item.id === source.id ? withSourceFiles(item, []) : item);
     const refreshed = projectWithRebuiltIntelligence({ ...currentProject, sources, findings: [], recommendations: [], presentation: { ...currentProject.presentation, executiveSummary: "" } });
     const inventory = currentProject.manualInventory ? withManualInventory(refreshed, currentProject.manualInventory.devices) : refreshed;
-    update(hasOutcome ? projectWithBuiltOutcome(inventory) : inventory);
+    if (!update(hasOutcome ? projectWithBuiltOutcome(inventory) : inventory)) return;
     try { await deleteLocalSourceFiles(files); } catch { /* Keep the updated review even when cache cleanup fails. */ }
   }
 
@@ -442,7 +443,7 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
         <div className="generator-command-group generator-command-primary"><span>{newOwnershipPackage ? "2" : "3"} · Package</span><div><button className="button primary" type="button" disabled={missingInventory || Boolean(busySourceId) || reprocessingSources || openExceptions.length > 0 || refreshingFar} onClick={createOutcome}>{refreshingFar ? "Reading FAR…" : "Generate"} {newOwnershipPackage ? "new ownership package" : currentProject.type === "client-report" ? "client report" : "proposal"} <ArrowIcon /></button></div></div>
       </section>}
 
-      {!hasOutcome && <section className={`intelligence-hero accent-${currentTemplate.accent}`}><div><span className="eyebrow"><SparkIcon /> Source review</span><h2>{openExceptions.length ? `The sources did most of the work. Confirm ${openExceptions.length} item${openExceptions.length === 1 ? "" : "s"}.` : "Everything needed to build the finished package is ready."}</h2><p>{currentProject.intelligence.sourceSummaries.map((item) => item.summary).join(" ") || "Attach the required material to begin."}</p></div><div className="intelligence-score"><strong>{processedFiles}</strong><span>files understood</span></div></section>}
+      {!hasOutcome && !missingInventory && <section className={`intelligence-hero accent-${currentTemplate.accent}`}><div><span className="eyebrow"><SparkIcon /> Source review</span><h2>{openExceptions.length ? `The sources did most of the work. Confirm ${openExceptions.length} item${openExceptions.length === 1 ? "" : "s"}.` : "Everything needed to build the finished package is ready."}</h2><p>{currentProject.intelligence.sourceSummaries.map((item) => item.summary).join(" ") || "Attach the required material to begin."}</p></div><div className="intelligence-score"><strong>{processedFiles}</strong><span>files understood</span></div></section>}
 
       {hasOutcome && (newOwnershipPackage ? <NewOwnershipExperience project={currentProject} onUpdate={update} onOpenSources={openSourceDrawer} onOpenHipaa={() => setHipaaReviewOpen(true)} onDelete={async () => { await deleteProject(currentProject.id); window.location.assign("/"); }} onReprocessSources={() => void reprocessCachedSources()} reprocessingSources={reprocessingSources} canReprocessSources={attachedSources > 0} initialPresent={autoPresent} /> : <OutcomeExperience saveError={saveError} project={currentProject} onUpdate={update} onOpenSources={openSourceDrawer} onOpenHipaa={() => setHipaaReviewOpen(true)} onDelete={async () => { await deleteProject(currentProject.id); window.location.assign("/"); }} onReprocessSources={() => void reprocessCachedSources()} reprocessingSources={reprocessingSources} canReprocessSources={attachedSources > 0} onSetPlanningMode={setPlanningRecommendationMode} initialPresent={autoPresent} />)}
 
@@ -486,9 +487,10 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
       {!streamlinedReport && <details ref={sourceDrawerRef} className="technical-drawer" open={sourceDrawerOpen} onToggle={(event) => setSourceDrawerOpen(event.currentTarget.open)}>
         <summary><span><strong>Source intelligence</strong><small>Facts, evidence, and attached files</small></span><span>Open details</span></summary>
         <div className="technical-drawer-body">
+          <section className="workspace-card source-detail-card"><div className="workspace-card-heading"><div><span className="section-kicker">Source files</span><h2>Attached material</h2><p>Add or replace a file when needed. Replacing or reprocessing a source refreshes the generated outcome.</p></div>{attachedSources > 0 && <button className="button secondary compact" disabled={reprocessingSources} type="button" onClick={() => void reprocessCachedSources()}><SparkIcon />{reprocessingSources ? "Reprocessing…" : "Reprocess cached sources"}</button>}</div><div className="workspace-source-list">{currentProject.sources.map((source) => <SourceWorkspaceRow key={source.id} source={source} busy={busySourceId === source.id} onAttach={attachAndAnalyze} onDetach={detachOptionalSource} />)}</div><div className="source-analysis-list">{currentProject.sources.flatMap((source) => source.files).map((file) => <details key={file.id}><summary><span>{file.name}</span><small>{formatFileSize(file.size)} · {file.analysis?.sourceType ?? file.status}</small></summary><div className="source-analysis-body"><p>{file.analysis?.summary || file.error || "Attached and awaiting analysis."}</p>{file.analysis?.highlights.length ? <ul>{file.analysis.highlights.map((highlight) => <li key={highlight}>{highlight}</li>)}</ul> : null}{file.analysis?.warnings.length ? <div className="source-warning">{file.analysis.warnings.join(" ")}</div> : null}</div></details>)}</div></section>
           {technicalSourceFacts.length > 0 && <section className="workspace-card technical-source-card"><div className="workspace-card-heading"><div><span className="section-kicker">Shared technical truth</span><h2>Technical source precedence</h2><p>Internal source details show which system supplied each technical field. These labels are not included in the client-facing report.</p></div></div><div className="technical-source-grid">{technicalSourceFacts.map((item) => <article className="technical-source-item" key={item.id}><span>{item.label}</span><strong>{factDisplayValue(item.value)}</strong><small>{item.evidence}</small></article>)}</div></section>}
           {currentProject.intelligence.findingCandidates.length > 0 && <section className="workspace-card"><div className="workspace-card-heading"><div><span className="section-kicker">Report-ready insights</span><h2>Evidence-backed findings</h2><p>These are the technical findings used to build the client-facing story.</p></div></div><div className="finding-grid">{currentProject.intelligence.findingCandidates.map((item) => <article className={`finding-card severity-${item.severity}`} key={item.id}><div><span>{item.category}</span><em>{item.severity}</em></div><h3>{item.title}</h3><p>{item.clientSummary}</p><details><summary>Evidence</summary><small>{item.evidence}</small></details></article>)}</div></section>}
-          <section className="workspace-card source-detail-card"><div className="workspace-card-heading"><div><span className="section-kicker">Source files</span><h2>Attached material</h2><p>Add or replace a file when needed. Replacing or reprocessing a source refreshes the generated outcome.</p></div>{attachedSources > 0 && <button className="button secondary compact" disabled={reprocessingSources} type="button" onClick={() => void reprocessCachedSources()}><SparkIcon />{reprocessingSources ? "Reprocessing…" : "Reprocess cached sources"}</button>}</div><div className="workspace-source-list">{currentProject.sources.map((source) => <SourceWorkspaceRow key={source.id} source={source} busy={busySourceId === source.id} onAttach={attachAndAnalyze} onDetach={detachOptionalSource} />)}</div><div className="source-analysis-list">{currentProject.sources.flatMap((source) => source.files).map((file) => <details key={file.id}><summary><span>{file.name}</span><small>{formatFileSize(file.size)} · {file.analysis?.sourceType ?? file.status}</small></summary><div className="source-analysis-body"><p>{file.analysis?.summary || file.error || "Attached and awaiting analysis."}</p>{file.analysis?.highlights.length ? <ul>{file.analysis.highlights.map((highlight) => <li key={highlight}>{highlight}</li>)}</ul> : null}{file.analysis?.warnings.length ? <div className="source-warning">{file.analysis.warnings.join(" ")}</div> : null}</div></details>)}</div></section>
+
           <FarEvidenceEditor project={currentProject} onUpdate={update} />
         </div>
       </details>}

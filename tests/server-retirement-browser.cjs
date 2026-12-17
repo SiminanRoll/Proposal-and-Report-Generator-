@@ -211,6 +211,17 @@ async function verify() {
     await page.evaluate(([key, records]) => localStorage.setItem(key, JSON.stringify(records)), [storageKey, [project, thr]]);
     const reviewUrl = origin + "/project/?id=synthetic-thr";
     await page.goto(reviewUrl);
+    await page.getByRole("heading", { name: "Inventory required" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Generate client report" }).isDisabled(), true);
+    const inventory = { id: "inventory", category: "lifecycle", confidence: "high", sourceFileId: "fixture", evidence: "Synthetic" };
+    thr.intelligence.facts = [
+      { ...inventory, key: "scalepad.workstations", value: 1 },
+      { ...inventory, key: "scalepad.totalAssets", value: 1 },
+      { ...inventory, key: "scalepad.inventory", value: [JSON.stringify({ name: "FRONT-01", type: "workstation", lifecycleStatus: "current", os: "Windows 11", age: 2 })] },
+    ];
+    await page.evaluate(([key, records]) => localStorage.setItem(key, JSON.stringify(records)), [storageKey, [project, thr]]);
+    await page.reload();
+    await page.getByText("Report sections and pricing", { exact: true }).click();
     const toggle = page.getByLabel("Include server retirement discussion");
     await toggle.waitFor();
     assert.equal(await toggle.isChecked(), false);
@@ -237,16 +248,21 @@ async function verify() {
     const preview = page.frameLocator("iframe.pdf-editor-frame");
     await preview.getByRole("heading", { name: "Your next step" }).waitFor({ state: "attached" });
     assert.equal(await preview.locator(".sr-pdf").count(), 1);
+    assert.equal(await preview.locator(".pdf-security-statement").count(), 0);
+    assert.equal(await preview.locator(".pdf-full-inventory-page").count() > 0, true);
     const recap = await preview.locator(".sr-pdf").textContent();
     assert.ok(recap.includes("Plan to retire server"));
     assert.doesNotMatch(recap, /Example on-premises host|legacy archive|Internal|Systems Engineering/);
     await preview.locator(".sr-pdf").screenshot({ path: path.join(output, "thr-pdf-outcome.png") });
     await page.goto(reviewUrl);
+    await page.getByText("Report sections and pricing", { exact: true }).click();
     await toggle.uncheck();
     await page.reload();
+    await page.getByText("Report sections and pricing", { exact: true }).click();
     assert.equal(await toggle.isChecked(), false);
     await page.getByRole("button", { name: "Present", exact: true }).click();
     await nav.waitFor();
+    assert.equal(await nav.getByRole("button", { name: "Security", exact: true }).count(), 0);
     assert.equal(await nav.getByRole("button", { name: "Server retirement", exact: true }).count(), 0);
     await page.getByRole("button", { name: "Close", exact: true }).click();
     const excluded = await download(page, page.getByRole("button", { name: "Download PDF", exact: true }), "thr-without-retirement.pdf");

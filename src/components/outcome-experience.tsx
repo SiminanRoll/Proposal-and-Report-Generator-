@@ -880,7 +880,7 @@ export function OutcomeExperience({
         </details>
         <details className="workflow-options">
           <summary>Meeting prep and workspace tools</summary>
-          <div className="workflow-actions">
+          <div className="workflow-actions" data-company-tools>
               <button className="button secondary compact" type="button" disabled={preMeetingPdfBusy} onClick={downloadPreMeeting}>{preMeetingPdfBusy ? "Preparing…" : preMeetingHipaa ? "Pre-meeting packet" : "Pre-meeting overview"}</button>
               <button className="button secondary compact" type="button" onClick={draftPreMeetingEmail}>Draft pre-meeting email</button>
               <button className="button secondary compact" type="button" onClick={() => setInventoryEditOpen(true)}>Edit hardware inventory</button>

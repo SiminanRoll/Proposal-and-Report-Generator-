@@ -70,7 +70,8 @@ export function CreateProjectScreen({
   const [includeServerRetirement, setIncludeServerRetirement] = useState(false);
   const [agreementAuthorizationUrl, setAgreementAuthorizationUrl] = useState("");
   const [uploads, setSourceFiles] = useState<Record<string, File[]>>({});
-  const [replaceInventory, setReplaceInventory] = useState(false);
+  const [inventoryMode, setInventoryMode] = useState("snapshot");
+  const replaceInventory = inventoryMode === "replace";
   const snapshot = initialCompassClientId && connectedRecords["scalepad-pdf"]?.[0];
   const initialSourceRecords: Record<string, SourceFileRecord[]> = replaceInventory ? {} : connectedRecords;
   const [submitted, setSubmitted] = useState(false);
@@ -78,15 +79,15 @@ export function CreateProjectScreen({
   const [processingLabel, setProcessingLabel] = useState("");
   const [error, setError] = useState("");
 
-  const sourceFiles = useMemo(() => snapshot && !replaceInventory
-    ? { ...uploads, ["scalepad-pdf"]: [] } as Record<string, File[]> : uploads, [uploads, snapshot, replaceInventory]);
+  const sourceFiles = useMemo(() => snapshot && inventoryMode === "snapshot"
+    ? { ...uploads, ["scalepad-pdf"]: [] } as Record<string, File[]> : uploads, [uploads, snapshot, inventoryMode]);
   const activeSources = useMemo(
     () => streamlinedClientReport && newOwnership ? [...template.sources, NEW_OWNERSHIP_AGREEMENT_REQUIREMENT] : template.sources,
     [newOwnership, streamlinedClientReport, template.sources],
   );
   const authorizationReady = !newOwnership || validAgreementUrl(agreementAuthorizationUrl);
   const hasSource = (kind: string) => (sourceFiles[kind] ?? []).length > 0 || (initialSourceRecords[kind] ?? []).length > 0;
-  const requiredComplete = useMemo(() => activeSources.filter((source) => source.required).every((source) => (sourceFiles[source.kind] ?? []).length > 0 || (initialSourceRecords[source.kind] ?? []).length > 0), [activeSources, initialSourceRecords, sourceFiles]);
+  const requiredComplete = useMemo(() => (inventoryMode !== "supplement" || Boolean(sourceFiles["scalepad-pdf"]?.length)) && activeSources.filter((source) => source.required).every((source) => (sourceFiles[source.kind] ?? []).length > 0 || (initialSourceRecords[source.kind] ?? []).length > 0), [activeSources, initialSourceRecords, sourceFiles, inventoryMode]);
   const sourceCount = useMemo(() => activeSources.filter((source) => (sourceFiles[source.kind] ?? []).length > 0 || (initialSourceRecords[source.kind] ?? []).length > 0).length, [activeSources, initialSourceRecords, sourceFiles]);
   const fileCount = useMemo(() => activeSources.reduce((sum, source) => sum + (sourceFiles[source.kind] ?? []).length + (initialSourceRecords[source.kind] ?? []).length, 0), [activeSources, initialSourceRecords, sourceFiles]);
   const canCreate = clientName.trim().length > 1 && requiredComplete && authorizationReady && !processing;
@@ -170,12 +171,18 @@ export function CreateProjectScreen({
             <div className="form-grid two-column">
               <label><span>Client or prospect name *</span><input autoFocus value={clientName} onChange={(event: ChangeEvent<HTMLInputElement>) => setClientName(event.target.value)} placeholder="Example: Dental Studio 4 Kids" className={submitted && clientName.trim().length <= 1 ? "invalid" : ""} />{submitted && clientName.trim().length <= 1 && <small className="field-error">Enter the organization name.</small>}</label>
               <label><span>{streamlinedClientReport ? "Organization type" : "Refer to this organization as"}</span><div className="organization-term-picker"><select value={isPresetOrganizationTerm(organizationTerm) ? organizationTerm.toLowerCase() : "__custom__"} onChange={(event: ChangeEvent<HTMLSelectElement>) => setOrganizationTerm(event.target.value === "__custom__" ? "" : event.target.value)} aria-label="How to refer to the organization"><option value="practice">Practice</option><option value="firm">Firm</option><option value="hospital">Hospital</option><option value="business">Business</option><option value="organization">Organization</option><option value="__custom__">Custom term…</option></select>{!isPresetOrganizationTerm(organizationTerm) && <input value={organizationTerm} onChange={(event: ChangeEvent<HTMLInputElement>) => setOrganizationTerm(event.target.value)} placeholder="Enter a custom term" aria-label="Custom organization term" />}</div>{!streamlinedClientReport && <small>Defaults to practice for dental clients. Choose a common term or enter your own.</small>}</label>
+            </div>
+            <details open={!initialCompassClientId} style={{ marginTop: 16 }}>
+              <summary style={{ cursor: "pointer", fontWeight: 600 }}>Workspace and contact details{contactName ? ` · ${contactName}` : ""}</summary>
+              <div className="form-grid two-column">
               <label><span>Workspace name</span><input value={projectName} onChange={(event: ChangeEvent<HTMLInputElement>) => setProjectName(event.target.value)} placeholder={`${clientName || "Client"} — ${template.shortTitle}`} /></label>
               <label><span>Primary contact</span><input value={contactName} onChange={(event: ChangeEvent<HTMLInputElement>) => setContactName(event.target.value)} placeholder="Name" /></label>
               <label><span>Contact role</span><input value={contactRole} onChange={(event: ChangeEvent<HTMLInputElement>) => setContactRole(event.target.value)} placeholder="Office manager, owner, administrator" /></label>
               <label><span>Contact email</span><input type="email" value={contactEmail} onChange={(event: ChangeEvent<HTMLInputElement>) => setContactEmail(event.target.value)} placeholder="name@company.com" /></label>
               <label><span>Contact phone</span><input type="tel" value={contactPhone} onChange={(event: ChangeEvent<HTMLInputElement>) => setContactPhone(event.target.value)} placeholder="Phone" /></label>
-            </div>
+              </div>
+            </details>
+
             {streamlinedClientReport && <div className="generator-command-group planning-mode-group" style={{ marginTop: 18 }}><span>Report format</span><div><div className="planning-mode-toggle" role="group" aria-label="Report format"><button type="button" className={!newOwnership ? "active" : ""} aria-pressed={!newOwnership} onClick={() => setNewOwnership(false)}>Standard review</button><button type="button" className={newOwnership ? "active" : ""} aria-pressed={newOwnership} onClick={() => setNewOwnership(true)}>New Ownership</button></div>{newOwnership && <label className="wide-field" style={{ marginTop: 12 }}><span>Agreement authorization link *</span><input type="url" value={agreementAuthorizationUrl} onChange={(event: ChangeEvent<HTMLInputElement>) => setAgreementAuthorizationUrl(event.target.value)} placeholder="https://…" className={submitted && !authorizationReady ? "invalid" : ""} /><small>Used in the presentation, combined PDF, and new-owner email so the incoming owner can review and authorize the agreement.</small>{submitted && !authorizationReady && <small className="field-error">Enter the complete agreement authorization link.</small>}</label>}</div></div>}
             {streamlinedClientReport && !newOwnership && <ServerRetirementToggle checked={includeServerRetirement} onChange={setIncludeServerRetirement} />}
           </section>
@@ -186,16 +193,30 @@ export function CreateProjectScreen({
               {streamlinedClientReport ? <><h2>Sources</h2><p>Inventory is required. Without a Huntress report, monitoring activity and its score are omitted.</p>{newOwnership && <p>The New Ownership format adds the new IT agreement as a required source so services, line items, and totals can flow into the same package.</p>}</> : <><span className="section-kicker">Sources</span><h2>Attach what the app should understand</h2><p>Required sources are analyzed before the workspace opens. Optional material can be added now or later.</p></>}
             </div>
             <div className="source-stack">
-              {snapshot && <label className="agreement-toolbar-toggle">
-                <input type="checkbox" checked={replaceInventory} disabled={processing}
-                  onChange={(event) => setReplaceInventory(event.target.checked)} />
-                <span>Use uploaded inventory instead of the Compass snapshot</span>
+              {snapshot && <label className="wide-field"><span>Inventory source</span>
+                <select value={inventoryMode} disabled={processing} onChange={(event) => {
+                  setInventoryMode(event.target.value);
+                  setSourceFiles((current) => ({ ...current, ["scalepad-pdf"]: [] }));
+                }}>
+                  <option value="snapshot">Use Compass inventory</option>
+                  <option value="supplement">Keep Compass and add ScalePad site reports</option>
+                  <option value="replace">Use uploaded inventory only</option>
+                </select>
               </label>}
               {activeSources.map((requirement) => {
                 const inventory = requirement.kind === "scalepad-pdf";
-                if (inventory && snapshot && !replaceInventory) return (
+                if (inventory && snapshot && inventoryMode === "snapshot") return (
                   <div key={requirement.kind} className="generator-prefilled-source"><span>✓</span>
                     <div><strong>Client Compass inventory connected</strong><small>{snapshot.name}</small></div>
+                  </div>
+                );
+                if (inventory && snapshot && inventoryMode === "supplement") return (
+                  <div key={inventoryMode}>
+                    <strong>{snapshot.name}</strong>
+                    <p>Attach the matching primary PDF to enrich existing devices. A second PDF adds a separate site.</p>
+                    <SourceUploadCard requirement={{ ...requirement, extensions: [".pdf"] }}
+                      files={sourceFiles[requirement.kind] ?? []}
+                      onChange={(files) => setSourceFiles((current) => ({ ...current, [requirement.kind]: files }))} />
                   </div>
                 );
                 const upload = <SourceUploadCard requirement={requirement} files={sourceFiles[requirement.kind] ?? []}

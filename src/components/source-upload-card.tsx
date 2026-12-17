@@ -42,12 +42,12 @@ function MultiSiteScalePadUpload({ requirement, files, onChange }: { requirement
       <div className="source-upload-icon">{primary ? <CheckIcon /> : <UploadIcon />}</div>
       <div className="source-upload-copy multisite-scalepad-copy">
         <div className="source-title-line"><h3>{requirement.label}</h3><span className="required-tag">Required</span></div>
-        <p>Attach the ScalePad report for the primary location. Add a second ScalePad PDF when the review covers another office. Both hardware sets will stay separated by location in the presentation and finished PDF.</p>
+        <p>Use a device spreadsheet or a ScalePad lifecycle report. For two offices, attach a separate ScalePad PDF for each location.</p>
         <div className="multisite-upload-grid">
           <article className={`multisite-upload-slot ${primary ? "complete" : ""}`}>
             <div className="multisite-upload-slot-copy">
               <span>Site 1 · Primary location</span>
-              <strong>{primary ? primary.name : "Primary ScalePad / lifecycle source"}</strong>
+              <strong>{primary ? primary.name : "Device spreadsheet or ScalePad report"}</strong>
               <small>{primary ? fileSize(primary.size) : requirement.extensions.join(" · ").toUpperCase()}</small>
             </div>
             <input

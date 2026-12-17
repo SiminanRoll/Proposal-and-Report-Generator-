@@ -22,12 +22,20 @@ export function ReportCompanyDetailsBridge() {
     let currentClientId = "";
 
     const sync = () => {
-      const target = document.querySelector<HTMLElement>(".report-more-menu > div");
+      const target = document.querySelector<HTMLElement>("[data-company-tools]");
       if (target !== currentTarget) {
         currentTarget = target;
         setMenuTarget(target);
       }
 
+      if (!target) {
+        if (currentClientId) {
+          currentClientId = "";
+          setClientId("");
+          setOpen(false);
+        }
+        return;
+      }
       const params = new URLSearchParams(window.location.search);
       const projectId = params.get("id")?.trim() || "";
       const project = projectId ? getProject(projectId) : undefined;
@@ -55,10 +63,11 @@ export function ReportCompanyDetailsBridge() {
   return <>
     {menuTarget && clientId && createPortal(
       <button
+        className="button secondary compact"
         type="button"
         disabled={!clientAvailable}
         onClick={() => {
-          document.querySelector<HTMLDetailsElement>(".report-more-menu")?.removeAttribute("open");
+          document.querySelector<HTMLDetailsElement>("details:has(> [data-company-tools])")?.removeAttribute("open");
           setOpen(true);
         }}
       >

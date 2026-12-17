@@ -343,18 +343,44 @@ function aggregateClients(clients: SegmentClientMetrics[], config: CompassConfig
   }), { clientCount: 0, estimatedValue: 0, replaceNow: 0, planSoon: 0, healthy: 0, managedAssets: 0, physicalServers: 0, workstations: 0, reviewsDue: 0, openQuotes: 0, activityTracked: 0 });
 }
 
-export function buildSegmentSnapshot(segment: SegmentDefinition, dataset: CompassDataset | null, config: CompassConfig, now = new Date()): SegmentSnapshot {
-  if (!dataset) return { segment, clients: [], aggregate: aggregateClients([], config) };
-  const clients = dataset.clients
-    .map((client) => buildSegmentClientMetrics(dataset, client.id, now))
-    .filter((metrics): metrics is SegmentClientMetrics => Boolean(metrics))
+export function segmentAudience(dataset: CompassDataset | null, now = new Date()): SegmentClientMetrics[] {
+  if (!dataset) return [];
+  const devices = new Map<string, CompassDataset["devices"]>();
+  const locations = new Map<string, CompassDataset["locations"]>();
+  for (const device of dataset.devices) {
+    if (!devices.has(device.clientId)) devices.set(device.clientId, []);
+    devices.get(device.clientId)!.push(device);
+  }
+  for (const location of dataset.locations) {
+    if (!locations.has(location.clientId)) locations.set(location.clientId, []);
+    locations.get(location.clientId)!.push(location);
+  }
+  const summaries = new Map(dataset.summaries.map((summary) => [summary.clientId, summary]));
+  return dataset.clients.map((client) => {
+    const summary = summaries.get(client.id);
+    return buildSegmentClientMetrics({
+      ...dataset, clients: [client], summaries: summary ? [summary] : [],
+      devices: devices.get(client.id) ?? [], locations: locations.get(client.id) ?? [],
+    }, client.id, now)!;
+  });
+}
+
+function snapshotForAudience(segment: SegmentDefinition, audience: SegmentClientMetrics[], config: CompassConfig): SegmentSnapshot {
+  const clients = audience
     .filter((metrics) => segmentIncludesClient(segment, metrics))
     .sort((left, right) => right.replaceNow - left.replaceNow || right.estimatedValue - left.estimatedValue || left.clientName.localeCompare(right.clientName));
   return { segment, clients, aggregate: aggregateClients(clients, config) };
 }
 
+export function buildSegmentSnapshot(segment: SegmentDefinition, dataset: CompassDataset | null, config: CompassConfig, now = new Date()): SegmentSnapshot {
+  return snapshotForAudience(segment, segmentAudience(dataset, now), config);
+}
+
 export function buildSegmentSnapshots(segments: SegmentDefinition[], dataset: CompassDataset | null, config: CompassConfig, now = new Date()): SegmentSnapshot[] {
-  return segments.slice().sort((left, right) => left.order - right.order || left.title.localeCompare(right.title)).map((segment) => buildSegmentSnapshot(segment, dataset, config, now));
+  if (!segments.length) return [];
+  const audience = segmentAudience(dataset, now);
+  return segments.slice().sort((left, right) => left.order - right.order || left.title.localeCompare(right.title))
+    .map((segment) => snapshotForAudience(segment, audience, config));
 }
 
 export function segmentStatValue(aggregate: SegmentAggregate, stat: SegmentStatId): number {

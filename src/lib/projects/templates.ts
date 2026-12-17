@@ -82,7 +82,7 @@ export const PROJECT_TEMPLATES: Record<ProjectType, ProjectTemplate> = {
     painPointLabel: "Topics to cover",
     painPointPlaceholder: "Examples: server planning, aging computers, backup confidence, recent security questions",
     sources: [
-      { kind: "scalepad-pdf", label: "Device inventory", description: "Use a Compass snapshot, a device spreadsheet or ScalePad PDFs. Add separate sites only once.", required: true, extensions: [".pdf", ".csv", ".tsv", ".xlsx", ".xls", ".xlsm", ".xlsb"], multiple: true },
+      { kind: "scalepad-pdf", label: "Device inventory", description: "Use a Compass snapshot, device spreadsheet or ScalePad lifecycle reports. Add a second ScalePad PDF only for a separate location.", required: true, extensions: [".pdf", ".csv", ".tsv", ".xlsx", ".xls", ".xlsm", ".xlsb"], multiple: true },
       { kind: "huntress-pdf", label: "Huntress report", description: "Optional. Adds monitoring activity and protection scoring.", required: false, extensions: [".pdf"] },
       { kind: "supporting-report", label: "Supporting reports", description: "Optional backup, network, or security documentation", required: false, extensions: [".pdf", ".docx", ".xlsx"], multiple: true },
        { kind: "far-brief", label: "FAR / Account Evidence Brief", description: "Optional internal account evidence and retention brief (DOCX, PDF, TXT). Review every talking point before showing it to a client.", required: false, extensions: [".docx", ".pdf", ".txt"] },
