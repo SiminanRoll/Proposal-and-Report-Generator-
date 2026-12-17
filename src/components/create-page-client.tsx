@@ -73,7 +73,7 @@ export function CreatePageClient() {
         const client = dataset?.clients.find((item) => item.id === fallback.compassClientId);
         if (client) {
           fallback.clientName = client.name;
-          fallback.contactName = client.primaryContact;
+          fallback.contactName = client.primaryContact || fallback.contactName;
           fallback.contactRole = client.primaryContactRole;
           fallback.contactPhone = client.primaryContactPhone;
           fallback.contactEmail = client.primaryContactEmail;
@@ -83,7 +83,7 @@ export function CreatePageClient() {
           setProjectType(resolvedType);
           setInitialValues(prefill ? {
             clientName: prefill.clientName,
-            contactName: prefill.contactName,
+            contactName: prefill.contactName || fallback.contactName,
             contactRole: prefill.contactRole,
             contactEmail: prefill.contactEmail,
             contactPhone: prefill.contactPhone,
@@ -127,26 +127,28 @@ export function CreatePageClient() {
     window.location.assign(url.href);
   }
 
+  const selected = clients?.clients.find((client) => client.id === initialValues.compassClientId);
   const workspace = () => {
-  if (projectType === "cybersecurity-focus") return <CybersecurityFocusWorkspace initial={initialValues} />;
-  if (projectType === "ownership-handoff") return <OwnershipHandoff initialClientName={initialValues.clientName} />;
-  if (projectType === "inventory-report") return <StartInventoryReport initialClientId={initialValues.compassClientId} initialClientName={initialValues.clientName} />;
-  if (projectType === "server-retirement") return <StartServerRetirement initialClientName={initialValues.clientName} />;
+    if (projectType === "cybersecurity-focus") return <CybersecurityFocusWorkspace initial={initialValues} />;
+    if (projectType === "ownership-handoff") return <OwnershipHandoff initialClientName={initialValues.clientName} />;
+    if (projectType === "inventory-report") return <StartInventoryReport initialClientId={initialValues.compassClientId} initialClientName={initialValues.clientName} />;
+    if (projectType === "server-retirement") return <StartServerRetirement initialClientName={initialValues.clientName} />;
 
-  return <CreateProjectScreen
-    projectType={projectType!}
-    initialClientName={initialValues.clientName}
-    initialContactName={initialValues.contactName}
-    initialContactRole={initialValues.contactRole}
-    initialContactEmail={initialValues.contactEmail}
-    initialContactPhone={initialValues.contactPhone}
-    initialContext={initialValues.context}
-    initialCompassClientId={initialValues.compassClientId}
-    initialSourceRecords={initialValues.sourceRecords}
-    initialReviewOutcome={initialValues.reviewOutcome}
-    prefillWarning={prefillWarning}
-  />;
-  }
+    return <CreateProjectScreen
+      projectType={projectType}
+      initialIndustry={selected?.industry}
+      initialClientName={initialValues.clientName}
+      initialContactName={initialValues.contactName}
+      initialContactRole={initialValues.contactRole}
+      initialContactEmail={initialValues.contactEmail}
+      initialContactPhone={initialValues.contactPhone}
+      initialContext={initialValues.context}
+      initialCompassClientId={initialValues.compassClientId}
+      initialSourceRecords={initialValues.sourceRecords}
+      initialReviewOutcome={initialValues.reviewOutcome}
+      prefillWarning={prefillWarning}
+    />;
+  };
 
   return <>
     {clients && clients.clients.length > 0 && <section className="workspace-card" aria-label="Client selection">

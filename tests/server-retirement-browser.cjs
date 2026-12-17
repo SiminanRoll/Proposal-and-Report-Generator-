@@ -274,6 +274,35 @@ async function verify() {
     await disclosure("Worksheet details").click();
     assert.equal(await page.getByLabel("Today", { exact: true }).inputValue(), "Example on-premises host");
     assert.deepEqual(errors, []);
+    await page.evaluate(() => {
+      const clientId = "example-compass";
+      const client = { id: clientId, name: "Current inventory example", aliases: [], tags: [], city: "Madison", industry: "Legal",
+        primaryContact: "Casey Example", primaryContactPhone: "555-0100", primaryContactRole: "Manager", primaryContactEmail: "casey@example.test" };
+      const device = { id: "example-agent", clientId, locationId: "main", name: "DEMO-COMPASS", organization: client.name,
+        deviceType: "physical-workstation", isVirtual: false, virtualizationPlatform: "", model: "Dell OptiPlex",
+        videoCard: "", osName: "Windows 11 Pro", status: "Active", memoryGiB: 16, diskVolumes: [], diskVolumeSource: "",
+        warrantyStart: "2024-01-01", warrantyEnd: "2027-01-01", lastUptime: "", lastLogin: "", lifecycle: "current", source: "Synthetic inventory" };
+      const snapshot = { schemaVersion: 1, clients: [client], devices: [device], locations: [{ id: "main", clientId, name: "Main office" }],
+        findings: [], summaries: [{ clientId, clientName: client.name, priorityScore: 0, priorityTier: "Monitor", totalEstimatedValue: 0, topDrivers: [], opportunities: [] }],
+        importedAt: "2026-12-01T12:00:00Z", importSourceName: "Synthetic device fixture", importSummary: {} };
+      localStorage.setItem("client-compass.current-dataset.v1", JSON.stringify(snapshot));
+    });
+    await page.goto(origin + "/create/?type=client-report");
+    await page.getByPlaceholder("Search by company, contact, email or city").fill("Madison Casey");
+    await page.getByRole("button", { name: /Current inventory example/ }).click();
+    await page.getByText("Client Compass inventory connected", { exact: true }).waitFor();
+    assert.equal(await page.getByLabel("Inventory source", { exact: true }).inputValue(), "snapshot");
+    assert.equal(await page.getByLabel("How to refer to the organization", { exact: true }).inputValue(), "firm");
+    await page.locator("summary").filter({ hasText: "Workspace and contact details" }).click();
+    assert.equal(await page.getByLabel("Contact email", { exact: true }).inputValue(), "casey@example.test");
+    await page.getByRole("button", { name: "Create review", exact: true }).click();
+    await page.getByRole("button", { name: "Generate client report" }).click();
+    await page.getByRole("button", { name: /Monitoring omitted/ }).waitFor();
+    await page.getByRole("button", { name: "Present", exact: true }).click();
+    await nav.waitFor();
+    assert.equal(await nav.getByRole("button", { name: "Security", exact: true }).count(), 0);
+    assert.deepEqual(errors, []);
+    console.log("Verified saved client selection, contact and industry prefill, inventory-only creation and presentation.");
     console.log("Verified standalone, reopened worksheet, mobile width, optional THR navigation, PDF preview, and all three PDF downloads.");
   } catch (error) {
     await page.screenshot({ path: path.join(output, "failure.png") });

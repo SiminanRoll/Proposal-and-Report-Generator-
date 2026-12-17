@@ -33,6 +33,7 @@ function validAgreementUrl(value: string): boolean {
 
 export function CreateProjectScreen({
   projectType,
+  initialIndustry = "",
   initialClientName = "",
   initialContactName = "",
   initialContactRole = "",
@@ -45,6 +46,7 @@ export function CreateProjectScreen({
   prefillWarning = "",
 }: {
   projectType: ProjectType;
+  initialIndustry?: string;
   initialClientName?: string;
   initialContactName?: string;
   initialContactRole?: string;
@@ -59,7 +61,12 @@ export function CreateProjectScreen({
   const template = getProjectTemplate(projectType);
   const streamlinedClientReport = projectType === "client-report";
   const [clientName, setClientName] = useState(initialClientName);
-  const [organizationTerm, setOrganizationTerm] = useState("practice");
+  const [organizationTerm, setOrganizationTerm] = useState(() => {
+    if (/\b(legal|law|cpa|accounting)\b/i.test(initialIndustry)) return "firm";
+    if (/\bhospital\b/i.test(initialIndustry)) return "hospital";
+    if (/\b(manufacturing|retail|construction)\b/i.test(initialIndustry)) return "business";
+    return "practice";
+  });
   const [projectName, setProjectName] = useState("");
   const [contactName, setContactName] = useState(initialContactName);
   const [contactRole, setContactRole] = useState(initialContactRole);
@@ -132,6 +139,7 @@ export function CreateProjectScreen({
           }
         : project;
       if (streamlinedClientReport && !newOwnership && includeServerRetirement) configuredProject.includeServerRetirement = true;
+      if (initialIndustry) configuredProject.client.industry = initialIndustry;
       saveProject(configuredProject);
       window.location.assign(`/project/?id=${encodeURIComponent(configuredProject.id)}`);
     } catch (creationError) {
