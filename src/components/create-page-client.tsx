@@ -1,5 +1,6 @@
 "use client";
 
+import { RecentProjects } from "./recent-projects";
 import Link from "next/link";
 import { matchesClient } from "@/lib/compass/client-search";
 import type { CompassDataset } from "@/lib/compass/types";
@@ -128,6 +129,21 @@ export function CreatePageClient() {
   }
 
   const selected = clients?.clients.find((client) => client.id === initialValues.compassClientId);
+  const picker = clients && clients.clients.length > 0 && <section className={projectType === "client-report" ? "review-picker" : "workspace-card"} aria-label="Client selection">
+      {initialValues.compassClientId && !prefillWarning
+        ? <div className="workspace-card-heading"><strong>{initialValues.clientName}</strong>
+          <button className="button secondary compact" type="button" onClick={() => chooseClient("")}>Change client</button></div>
+        : <label className="wide-field"><span>Start with a saved client</span>
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search by company, contact, email or city" />
+        </label>}
+      {query.trim() && <div className="source-stack">
+        {matches.length ? matches.map((client) => <button className="button secondary" key={client.id} type="button"
+          onClick={() => chooseClient(client.id)}>{[client.name, client.city, client.primaryContact].filter(Boolean).join(" · ")}</button>)
+          : <small>No match. Enter the details below.</small>}
+      </div>}
+    </section>;
+
   const workspace = () => {
     if (projectType === "cybersecurity-focus") return <CybersecurityFocusWorkspace initial={initialValues} />;
     if (projectType === "ownership-handoff") return <OwnershipHandoff initialClientName={initialValues.clientName} />;
@@ -136,6 +152,7 @@ export function CreatePageClient() {
 
     return <CreateProjectScreen
       projectType={projectType}
+      clientPicker={projectType === "client-report" ? picker : null}
       initialIndustry={selected?.industry}
       initialClientName={initialValues.clientName}
       initialContactName={initialValues.contactName}
@@ -151,20 +168,10 @@ export function CreatePageClient() {
   };
 
   return <>
-    {clients && clients.clients.length > 0 && <section className="workspace-card" aria-label="Client selection">
-      {initialValues.compassClientId && !prefillWarning
-        ? <div className="workspace-card-heading"><strong>{initialValues.clientName}</strong>
-          <button className="button secondary compact" type="button" onClick={() => chooseClient("")}>Change client</button></div>
-        : <label className="wide-field"><span>Start with a saved client</span>
-          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search by company, contact, email or city" />
-        </label>}
-      {query.trim() && <div className="source-stack">
-        {matches.length ? matches.map((client) => <button className="button secondary" key={client.id} type="button"
-          onClick={() => chooseClient(client.id)}>{[client.name, client.city, client.primaryContact].filter(Boolean).join(" · ")}</button>)
-          : <small>No match. Enter the details below.</small>}
-      </div>}
-    </section>}
-    <div style={{ display: "contents" }} onChangeCapture={() => { dirty.current = true; }}>{workspace()}</div>
+    {projectType !== "client-report" && picker}
+    <div style={{ display: "contents" }} onChangeCapture={(event) => {
+      if (!(event.target instanceof HTMLInputElement && event.target.type === "search")) dirty.current = true;
+    }}>{workspace()}</div>
+    <RecentProjects type={projectType} canLeave={() => !dirty.current || window.confirm("Leave this form and open a saved workspace? Unsaved changes will be lost.")} />
   </>;
 }

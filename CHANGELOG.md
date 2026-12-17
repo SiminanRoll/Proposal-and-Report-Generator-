@@ -1,5 +1,7 @@
 # Unreleased
 
+- Fix contact field sizing, simplify review setup and show recent workspaces for the current category below each creation form.
+
 - Start reports and proposals from saved client details, choose one inventory source, and group optional controls for preparation and delivery.
 - Omit unassessed Huntress monitoring from technology scores, slides and PDFs. Require detailed device inventory for client reports.
 - Search by contact or location when selecting clients and segment exceptions.

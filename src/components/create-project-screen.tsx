@@ -33,6 +33,7 @@ function validAgreementUrl(value: string): boolean {
 
 export function CreateProjectScreen({
   projectType,
+  clientPicker,
   initialIndustry = "",
   initialClientName = "",
   initialContactName = "",
@@ -46,6 +47,7 @@ export function CreateProjectScreen({
   prefillWarning = "",
 }: {
   projectType: ProjectType;
+  clientPicker?: React.ReactNode;
   initialIndustry?: string;
   initialClientName?: string;
   initialContactName?: string;
@@ -98,6 +100,36 @@ export function CreateProjectScreen({
   const sourceCount = useMemo(() => activeSources.filter((source) => (sourceFiles[source.kind] ?? []).length > 0 || (initialSourceRecords[source.kind] ?? []).length > 0).length, [activeSources, initialSourceRecords, sourceFiles]);
   const fileCount = useMemo(() => activeSources.reduce((sum, source) => sum + (sourceFiles[source.kind] ?? []).length + (initialSourceRecords[source.kind] ?? []).length, 0), [activeSources, initialSourceRecords, sourceFiles]);
   const canCreate = clientName.trim().length > 1 && requiredComplete && authorizationReady && !processing;
+
+  const optionalSources = activeSources.filter((source) => !source.required);
+  const optionalCount = optionalSources.reduce((sum, item) => sum + (sourceFiles[item.kind]?.length || 0), 0);
+  const missing = [
+    ...(clientName.trim().length < 2 ? ["client name"] : []),
+    ...activeSources.filter((item) => item.required && !hasSource(item.kind)).map((item) => item.label.toLowerCase()),
+    ...(inventoryMode === "supplement" && !sourceFiles["scalepad-pdf"]?.length ? ["ScalePad PDF"] : []),
+    ...(!authorizationReady ? ["agreement authorization link"] : []),
+  ];
+
+  function renderSource(requirement: (typeof activeSources)[number]) {
+    const inventory = requirement.kind === "scalepad-pdf";
+    if (inventory && snapshot && inventoryMode === "snapshot") return (
+      <div key={requirement.kind} className="generator-prefilled-source"><span>✓</span>
+        <div><strong>Client Compass inventory connected</strong><small>{snapshot.name}</small></div>
+      </div>
+    );
+    if (inventory && snapshot && inventoryMode === "supplement") return (
+      <div key={inventoryMode}>
+        <strong>{snapshot.name}</strong>
+        <p>Attach the matching primary PDF to enrich existing devices. A second PDF adds a separate site.</p>
+        <SourceUploadCard requirement={{ ...requirement, extensions: [".pdf"] }}
+          files={sourceFiles[requirement.kind] ?? []}
+          onChange={(files) => setSourceFiles((current) => ({ ...current, [requirement.kind]: files }))} />
+      </div>
+    );
+    const upload = <SourceUploadCard requirement={requirement} files={sourceFiles[requirement.kind] ?? []}
+      compact={streamlinedClientReport} onChange={(files) => setSourceFiles((current) => ({ ...current, [requirement.kind]: files }))} />;
+    return <div key={requirement.kind} className="generator-prefilled-source-group">{upload}</div>;
+  }
 
   async function handleCreate() {
     setSubmitted(true);
@@ -155,9 +187,9 @@ export function CreateProjectScreen({
         <Link href="/generator/">← Back to workspaces</Link>
         {!streamlinedClientReport && <span className={`accent-text-${template.accent}`}>{template.eyebrow}</span>}
       </div>
-      <section className={`create-hero accent-${template.accent}`}>
+      <section className={streamlinedClientReport ? "review-title" : `create-hero accent-${template.accent}`}>
         {streamlinedClientReport ? (
-          <div><h1>{template.title}</h1></div>
+          <><h1>{template.title}</h1><a href="#recent-projects">Recent reviews ↓</a></>
         ) : (
           <>
             <div><span className="eyebrow">New workspace</span><h1>{template.title}</h1><p>{template.description}</p></div>
@@ -171,17 +203,18 @@ export function CreateProjectScreen({
 
       <div className="create-layout">
         <div className="create-main">
-          <section className="form-card">
+          <section className="form-card client-setup-card">
             <div className="form-section-number">01</div>
             <div className="form-section-copy">
               {streamlinedClientReport ? <h2>Client details</h2> : <><span className="section-kicker">Organization</span><h2>Name the work</h2><p>Only the organization name is required beyond the source material.</p></>}
             </div>
+            {clientPicker}
             <div className="form-grid two-column">
-              <label><span>Client or prospect name *</span><input autoFocus value={clientName} onChange={(event: ChangeEvent<HTMLInputElement>) => setClientName(event.target.value)} placeholder="Example: Dental Studio 4 Kids" className={submitted && clientName.trim().length <= 1 ? "invalid" : ""} />{submitted && clientName.trim().length <= 1 && <small className="field-error">Enter the organization name.</small>}</label>
+              <label><span>Client or prospect name *</span><input value={clientName} onChange={(event: ChangeEvent<HTMLInputElement>) => setClientName(event.target.value)} placeholder="Example: Dental Studio 4 Kids" className={submitted && clientName.trim().length <= 1 ? "invalid" : ""} />{submitted && clientName.trim().length <= 1 && <small className="field-error">Enter the organization name.</small>}</label>
               <label><span>{streamlinedClientReport ? "Organization type" : "Refer to this organization as"}</span><div className="organization-term-picker"><select value={isPresetOrganizationTerm(organizationTerm) ? organizationTerm.toLowerCase() : "__custom__"} onChange={(event: ChangeEvent<HTMLSelectElement>) => setOrganizationTerm(event.target.value === "__custom__" ? "" : event.target.value)} aria-label="How to refer to the organization"><option value="practice">Practice</option><option value="firm">Firm</option><option value="hospital">Hospital</option><option value="business">Business</option><option value="organization">Organization</option><option value="__custom__">Custom term…</option></select>{!isPresetOrganizationTerm(organizationTerm) && <input value={organizationTerm} onChange={(event: ChangeEvent<HTMLInputElement>) => setOrganizationTerm(event.target.value)} placeholder="Enter a custom term" aria-label="Custom organization term" />}</div>{!streamlinedClientReport && <small>Defaults to practice for dental clients. Choose a common term or enter your own.</small>}</label>
             </div>
-            <details open={!initialCompassClientId} style={{ marginTop: 16 }}>
-              <summary style={{ cursor: "pointer", fontWeight: 600 }}>Workspace and contact details{contactName ? ` · ${contactName}` : ""}</summary>
+            <details className="client-contact-fields">
+              <summary>Workspace and contact details{contactName ? ` · ${contactName}` : " · Optional"}</summary>
               <div className="form-grid two-column">
               <label><span>Workspace name</span><input value={projectName} onChange={(event: ChangeEvent<HTMLInputElement>) => setProjectName(event.target.value)} placeholder={`${clientName || "Client"} — ${template.shortTitle}`} /></label>
               <label><span>Primary contact</span><input value={contactName} onChange={(event: ChangeEvent<HTMLInputElement>) => setContactName(event.target.value)} placeholder="Name" /></label>
@@ -191,14 +224,14 @@ export function CreateProjectScreen({
               </div>
             </details>
 
-            {streamlinedClientReport && <div className="generator-command-group planning-mode-group" style={{ marginTop: 18 }}><span>Report format</span><div><div className="planning-mode-toggle" role="group" aria-label="Report format"><button type="button" className={!newOwnership ? "active" : ""} aria-pressed={!newOwnership} onClick={() => setNewOwnership(false)}>Standard review</button><button type="button" className={newOwnership ? "active" : ""} aria-pressed={newOwnership} onClick={() => setNewOwnership(true)}>New Ownership</button></div>{newOwnership && <label className="wide-field" style={{ marginTop: 12 }}><span>Agreement authorization link *</span><input type="url" value={agreementAuthorizationUrl} onChange={(event: ChangeEvent<HTMLInputElement>) => setAgreementAuthorizationUrl(event.target.value)} placeholder="https://…" className={submitted && !authorizationReady ? "invalid" : ""} /><small>Used in the presentation, combined PDF, and new-owner email so the incoming owner can review and authorize the agreement.</small>{submitted && !authorizationReady && <small className="field-error">Enter the complete agreement authorization link.</small>}</label>}</div></div>}
+            {streamlinedClientReport && <div className="review-format"><span>Report format</span><div><div className="planning-mode-toggle" role="group" aria-label="Report format"><button type="button" className={!newOwnership ? "active" : ""} aria-pressed={!newOwnership} onClick={() => setNewOwnership(false)}>Standard review</button><button type="button" className={newOwnership ? "active" : ""} aria-pressed={newOwnership} onClick={() => setNewOwnership(true)}>New Ownership</button></div>{newOwnership && <label className="wide-field" style={{ marginTop: 12 }}><span>Agreement authorization link *</span><input type="url" value={agreementAuthorizationUrl} onChange={(event: ChangeEvent<HTMLInputElement>) => setAgreementAuthorizationUrl(event.target.value)} placeholder="https://…" className={submitted && !authorizationReady ? "invalid" : ""} /><small>Used in the presentation, combined PDF, and new-owner email so the incoming owner can review and authorize the agreement.</small>{submitted && !authorizationReady && <small className="field-error">Enter the complete agreement authorization link.</small>}</label>}</div></div>}
             {streamlinedClientReport && !newOwnership && <ServerRetirementToggle checked={includeServerRetirement} onChange={setIncludeServerRetirement} />}
           </section>
 
           <section className="form-card">
             <div className="form-section-number">02</div>
             <div className="form-section-copy">
-              {streamlinedClientReport ? <><h2>Sources</h2><p>Inventory is required. Without a Huntress report, monitoring activity and its score are omitted.</p>{newOwnership && <p>The New Ownership format adds the new IT agreement as a required source so services, line items, and totals can flow into the same package.</p>}</> : <><span className="section-kicker">Sources</span><h2>Attach what the app should understand</h2><p>Required sources are analyzed before the workspace opens. Optional material can be added now or later.</p></>}
+              {streamlinedClientReport ? <h2>Sources</h2> : <><span className="section-kicker">Sources</span><h2>Attach what the app should understand</h2><p>Required sources are analyzed before the workspace opens. Optional material can be added now or later.</p></>}
             </div>
             <div className="source-stack">
               {snapshot && <label className="wide-field"><span>Inventory source</span>
@@ -211,47 +244,37 @@ export function CreateProjectScreen({
                   <option value="replace">Use uploaded inventory only</option>
                 </select>
               </label>}
-              {activeSources.map((requirement) => {
-                const inventory = requirement.kind === "scalepad-pdf";
-                if (inventory && snapshot && inventoryMode === "snapshot") return (
-                  <div key={requirement.kind} className="generator-prefilled-source"><span>✓</span>
-                    <div><strong>Client Compass inventory connected</strong><small>{snapshot.name}</small></div>
-                  </div>
-                );
-                if (inventory && snapshot && inventoryMode === "supplement") return (
-                  <div key={inventoryMode}>
-                    <strong>{snapshot.name}</strong>
-                    <p>Attach the matching primary PDF to enrich existing devices. A second PDF adds a separate site.</p>
-                    <SourceUploadCard requirement={{ ...requirement, extensions: [".pdf"] }}
-                      files={sourceFiles[requirement.kind] ?? []}
-                      onChange={(files) => setSourceFiles((current) => ({ ...current, [requirement.kind]: files }))} />
-                  </div>
-                );
-                const upload = <SourceUploadCard requirement={requirement} files={sourceFiles[requirement.kind] ?? []}
-                  compact={streamlinedClientReport} onChange={(files) => setSourceFiles((current) => ({ ...current, [requirement.kind]: files }))} />;
-                return <div key={requirement.kind} className="generator-prefilled-source-group">
-                  {requirement.required || requirement.kind === "huntress-pdf" ? upload :
-                    <details><summary>{requirement.label} · {hasSource(requirement.kind) ? "Attached" : "Optional"}</summary>{upload}</details>}
-                </div>;
-              })}
+              {activeSources.filter((item) => item.required).map(renderSource)}
+              {optionalSources.length > 0 && <details className="optional-files">
+                <summary>Optional files{optionalCount ? ` · ${optionalCount} attached` : streamlinedClientReport ? " · Huntress, supporting reports, FAR and remote access" : ""}</summary>
+                <div className="source-stack">{optionalSources.map(renderSource)}</div>
+              </details>}
+              {streamlinedClientReport && !hasSource("huntress-pdf") && <small>Without Huntress, monitoring is omitted from the review and score.</small>}
               {submitted && !requiredComplete && <div className="inline-warning">Attach each required source before creating the workspace.</div>}
             </div>
           </section>
 
+          {streamlinedClientReport ? <details className="review-notes">
+            <summary>{template.painPointLabel} · {painPoints.trim() ? "Notes included" : "Optional"}</summary>
+            <label className="wide-field"><textarea aria-label={template.painPointLabel} rows={4} value={painPoints} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setPainPoints(event.target.value)} placeholder={newOwnership ? "Examples: incoming owner, transition timing, anything the new owner should be aware of" : template.painPointPlaceholder} /></label>
+          </details> : (
           <section className="form-card">
             <div className="form-section-number">03</div>
             <div className="form-section-copy">
-              {streamlinedClientReport ? <h2>{template.painPointLabel}</h2> : <><span className="section-kicker">Context</span><h2>{template.painPointLabel}</h2><p>Add one thought per line. Source intelligence will keep this human context beside the technical evidence.</p></>}
+              <span className="section-kicker">Context</span><h2>{template.painPointLabel}</h2><p>Add one thought per line. Source intelligence will keep this human context beside the technical evidence.</p>
             </div>
-            <label className="wide-field"><textarea rows={streamlinedClientReport ? 4 : 6} value={painPoints} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setPainPoints(event.target.value)} placeholder={newOwnership ? "Examples: incoming owner, transition timing, anything the new owner should be aware of" : template.painPointPlaceholder} /></label>
+            <label className="wide-field"><textarea rows={6} value={painPoints} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setPainPoints(event.target.value)} placeholder={newOwnership ? "Examples: incoming owner, transition timing, anything the new owner should be aware of" : template.painPointPlaceholder} /></label>
           </section>
+          )}
         </div>
 
-        <aside className="create-summary-card">
-          <span className="section-kicker">{streamlinedClientReport ? (newOwnership ? "New Ownership" : "Sources") : "Source intelligence"}</span>
-          <h2>{streamlinedClientReport ? (clientName.trim().length < 2 ? "Enter a client name" : requiredComplete && authorizationReady ? "Ready" : newOwnership ? "Complete the ownership package" : "Required files") : (requiredComplete ? "Ready to read the source material" : "Attach the required sources")}</h2>
-          <div className="summary-stat"><strong>{fileCount}</strong><span>{streamlinedClientReport ? `file${fileCount === 1 ? "" : "s"}` : `file${fileCount === 1 ? "" : "s"} across ${sourceCount} source groups`}</span></div>
-          <ul>{activeSources.map((source) => <li key={source.kind} className={hasSource(source.kind) ? "complete" : ""}><span>{hasSource(source.kind) ? "✓" : "○"}</span>{source.label}{!source.required && <small>optional</small>}</li>)}{newOwnership && <li className={authorizationReady ? "complete" : ""}><span>{authorizationReady ? "✓" : "○"}</span>Agreement authorization link</li>}</ul>
+        <aside className={streamlinedClientReport ? "review-action" : "create-summary-card"}>
+          {streamlinedClientReport ? <strong role="status">{missing.length ? "Needed: " + missing.join(", ") : `Ready for ${clientName.trim()} · ${fileCount} file${fileCount === 1 ? "" : "s"}`}</strong> : <>
+            <span className="section-kicker">Source intelligence</span>
+            <h2>{requiredComplete ? "Ready to read the source material" : "Attach the required sources"}</h2>
+            <div className="summary-stat"><strong>{fileCount}</strong><span>files across {sourceCount} source groups</span></div>
+            <ul>{activeSources.map((source) => <li key={source.kind} className={hasSource(source.kind) ? "complete" : ""}><span>{hasSource(source.kind) ? "✓" : "○"}</span>{source.label}{!source.required && <small>optional</small>}</li>)}</ul>
+          </>}
           {processing ? <div className="processing-panel"><SparkIcon /><strong>Analyzing sources</strong><span>{processingLabel}</span><div className="processing-bar"><i /></div></div> : <button className="button primary full" type="button" disabled={processing} onClick={handleCreate}>{streamlinedClientReport ? (newOwnership ? "Create New Ownership package" : "Create review") : "Analyze and create workspace"} <ArrowIcon /></button>}
           {error && <p className="field-error block-error">{error}</p>}
           {!streamlinedClientReport && <p className="summary-note">Files are processed inside this browser. Source documents are never uploaded or sent to an application server; cached copies stay in this browser on this device.</p>}
