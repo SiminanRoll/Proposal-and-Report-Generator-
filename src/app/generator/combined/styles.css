@@ -149,3 +149,33 @@
   .multi-native-owner-total {flex-direction:column;align-items:start;}
   .multi-native-detail-list {grid-template-columns:1fr;}
 }
+
+/* Location builder */
+.multi-workspace:has(.location-builder) { max-width: 1040px; }
+.multi-workspace:has(.location-builder) h1 { font-size: clamp(26px,3vw,36px); }
+.location-builder { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
+.location-builder label,.location-line > strong { color:#265776; font-size:14px; font-weight:750; }
+.location-line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+.location-builder input:not([type=file],[type=checkbox]) {
+  border:1px solid #bccfe1; background:white; border-radius:10px; padding:12px;
+  color:#163755; font-size:16px; min-width:0; width:100%; flex:1 1 280px;
+}
+.location-builder .multi-fields input:not([type=checkbox]) { flex:initial; }
+.location-builder input[type=checkbox] { min-height:18px; padding:0; }
+.location-builder small { display:block; color:#506982; font-size:13px; line-height:1.5; }
+.location-row,.location-results { background:#f5f9fd; border:1px solid #d6e4ef; border-radius:14px; padding:16px; display:grid; gap:12px; min-width:0; overflow-wrap:anywhere; }
+.location-row [role=status] { font-size:14px; color:#146960; min-width:0; }
+.location-link { background:transparent; color:#175596; padding:6px; border:0; cursor:pointer; font-weight:700; }
+.location-results { max-height:360px; overflow:auto; }
+.location-results > div,.location-result { border:1px solid #d5e1ed; background:white; border-radius:10px; padding:12px; color:#183c60; text-align:left; font:inherit; }
+.location-results .multi-button { margin:8px 8px 0 0; white-space:normal; }
+.location-result { cursor:pointer; }
+.location-result:hover { border-color:#167aaf; }
+.location-result:disabled { opacity:.6; }
+.location-builder .multi-fields { margin:6px 0; padding-top:18px; border-top:1px solid #dae6f0; }
+@media(max-width:680px) {
+  .multi-workspace:has(.location-builder) { width:calc(100% - 22px); }
+  .multi-card.location-builder { padding:16px; }
+  .location-builder .multi-fields { grid-template-columns:minmax(0,1fr); }
+  .location-row,.location-results { padding:10px; }
+}

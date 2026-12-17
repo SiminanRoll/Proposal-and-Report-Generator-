@@ -14,6 +14,7 @@ export interface MultiPracticeReview {
   title: string;
   ownerLabel: string;
   projectIds: string[];
+  locationRecords?: Record<string, string>;
   sourceUpdatedAt: Record<string, string>;
   includeBudget: boolean;
   createdAt: string;
@@ -115,7 +116,8 @@ export function buildMultiPracticeData(review: MultiPracticeReview, projects: Pr
   const errors: string[] = [], warnings: string[] = [];
   const byId = new Map(projects.map((project) => [project.id, project]));
   const ids = review.projectIds.map((id) => String(id));
-  if (ids.length < 2 || ids.length > MAX_PRACTICES) errors.push("Select between 2 and 6 distinct practice reports.");
+  // Six-report reviews saved by older builds remain readable.
+  if (ids.length < 1 || ids.length > (review.locationRecords ? 5 : MAX_PRACTICES)) errors.push("Select one to five locations.");
   if (new Set(ids).size !== ids.length) errors.push("The same source report cannot appear twice.");
   if (!review.ownerLabel.trim()) errors.push("Confirm the shared ownership label before publishing.");
   const selected = ids.flatMap((id) => byId.get(id) ? [byId.get(id)!] : []);
@@ -124,6 +126,7 @@ export function buildMultiPracticeData(review: MultiPracticeReview, projects: Pr
   const practiceNames = new Set<string>();
   for (const project of selected) {
     if (project.type !== "client-report") errors.push(issueText(project) + " is not a Technology Review.");
+    if (review.locationRecords && !inventoryReportDevices(project).length) errors.push(issueText(project) + " needs device inventory.");
     if (!outcomeReady(project)) errors.push(issueText(project) + " must be ready before it can be included.");
     const cid = project.client.companyId?.trim();
     if (cid) {

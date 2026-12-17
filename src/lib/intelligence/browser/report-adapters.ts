@@ -1223,7 +1223,9 @@ export function parseDeviceInventoryExport(rows: DeviceInventoryExportRow[], fil
   const locations = [...new Set(inventory.map((device) => device.location).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const sourceLabel = options.sourceLabel || (organization ? `${organization} device inventory export` : technicalSourceLabel(sourceKind));
 
+  const organizations = new Set(populated.map(row => exportRowValue(row, ["Organization", "Organization Name", "Client", "Practice"]).trim().toLowerCase()).filter(Boolean));
   const facts: ExtractedFact[] = [
+    ...(organizations.size > 1 ? [fact({ key: "inventory.multipleOrganizations", label: "Multiple organizations", value: organizations.size, category: "planning", confidence: "high", sourceFileId: fileId, evidence: "Distinct organizations in inventory rows" })] : []),
     fact({ key: "technical.truth.version", label: "Shared technical truth version", value: TECHNICAL_TRUTH_VERSION, category: "planning", confidence: "high", sourceFileId: fileId, evidence: "Shared Phase 5 classification layer" }),
     fact({ key: "technical.source.primary", label: "Primary technical source", value: fieldSourceLabel, category: "planning", confidence: "high", sourceFileId: fileId, evidence: sourceKind === "rft" ? "RFT is authoritative for potential-client and proposal-update technical findings" : "Device inventory source used for technical findings" }),
     fact({ key: "technical.source.identity", label: "Inventory identity source", value: fieldSourceLabel, category: "lifecycle", confidence: "high", sourceFileId: fileId, evidence: "Device names and inventory rows" }),
