@@ -57,7 +57,7 @@ export function agreementPdf({ client, lines }: Agreement, slides = false) {
     const fy = h-50;
     doc.setFillColor("#f1f4f7").roundedRect(margin,fy,width,36,7,7,"F");
     doc.saveGraphicsState();
-    doc.setGState(new doc.GState({ opacity: .38 }));
+    doc.setGState(doc.GState({ opacity: .38 }));
     brand(margin+11,fy+8,20);
     doc.restoreGraphicsState();
     label(client + "  ·  Advantage 360", w-margin-13,fy+21,slides ? 11 : 9,"#66768a",true,width-146,1,"right");
