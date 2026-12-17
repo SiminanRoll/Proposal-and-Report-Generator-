@@ -1,5 +1,6 @@
 "use client";
 
+import { hasHuntressMetrics } from "@/lib/outcomes/client-report-score";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { Project } from "@/lib/projects/types";
@@ -26,7 +27,7 @@ import { ADVANTAGE_360_PILLARS } from "@/lib/advantage-360-pillars";
 import styles from "./new-ownership-experience.module.css";
 
 type Section = "advantage" | "security" | "health" | "agreement" | "recap";
-const SECTIONS: Section[] = ["advantage", "security", "health", "agreement", "recap"];
+const ALL_SECTIONS: Section[] = ["advantage", "security", "health", "agreement", "recap"];
 const SECTION_LABEL: Record<Section, string> = {
   advantage: "Advantage 360",
   security: "Security",
@@ -143,7 +144,7 @@ function RecapSlide({ project }: { project: Project }) {
     <div className={styles.slideHeading}><span>Your ownership transition</span><h2>You know what you are taking over — and who has your back.</h2><p>Advantage 360 gives you one team for the technology behind the practice, while this review gives you a clear starting point for the environment you are inheriting.</p></div>
     <div className={styles.recapCards}>
       <article><b>YOUR IT TEAM</b><strong>Simple, stable, secure, supported</strong><p>Support, security, backups, vendors, network management, and technology guidance stay connected under one managed relationship.</p></article>
-      <article><b>YOUR SECURITY</b><strong>{incidents ? response.title || `${incidents} incident${incidents === 1 ? "" : "s"} investigated` : "Protection stays on in the background"}</strong><p>{incidents ? "You have a team behind the tools to investigate meaningful activity and respond when something needs attention." : "Layered protection and human monitoring help keep security work off your staff's plate."}</p></article>
+      {hasHuntressMetrics(project) && <article><b>YOUR SECURITY</b><strong>{incidents ? response.title || `${incidents} incident${incidents === 1 ? "" : "s"} investigated` : "Protection stays on in the background"}</strong><p>{incidents ? "You have a team behind the tools to investigate meaningful activity and respond when something needs attention." : "Layered protection and human monitoring help keep security work off your staff's plate."}</p></article>}
       <article><b>YOUR TECHNOLOGY</b><strong>{agingCount ? `${agingCount} aging system${agingCount === 1 ? " carries" : "s carry"} increased risk of failure` : "A healthy lifecycle baseline"}</strong><p>{agingCount ? "As equipment ages, the risk of unexpected failure increases. Advantage can help prioritize the highest-risk systems and build a practical plan for what comes next." : "The current lifecycle data does not identify an aging-system concern that needs to dominate the transition."}</p></article>
       <article><b>YOUR MONTHLY AGREEMENT</b><strong>{newOwnershipMoney(agreement.monthlyTotal)} / month</strong><p>The attached agreement shows exactly what is included, and your recap email and PDF/report provide the authorization link when you are ready.</p></article>
     </div>
@@ -153,6 +154,7 @@ function RecapSlide({ project }: { project: Project }) {
 
 function NewOwnershipPresentation({ project, onClose, onDownloadPdf, pdfBusy }: { project: Project; onClose: () => void; onDownloadPdf: () => Promise<void>; pdfBusy: boolean }) {
   const [section, setSection] = useState<Section>("advantage");
+  const SECTIONS = ALL_SECTIONS.filter((item) => item !== "security" || hasHuntressMetrics(project));
   const sectionIndex = SECTIONS.indexOf(section);
 
   useEffect(() => {
@@ -244,7 +246,7 @@ export function NewOwnershipExperience({
       <div className={styles.setupCard}><div className={styles.setupCopy}><span>Agreement handoff</span><strong>{newOwnershipMoney(agreement.monthlyTotal)} monthly</strong><p>{monthlyLines.length} monthly service line item{monthlyLines.length === 1 ? "" : "s"} recognized from {agreement.sourceName}.</p></div><div className={styles.linkPanel}><label><span>Agreement authorization link</span><input type="url" value={authorizationUrl} onChange={(event) => setAuthorizationUrl(event.target.value)} onBlur={saveAuthorizationUrl} placeholder="https://…" /></label><small className={authorizationUrl && !validAuthorizationUrl ? styles.invalid : undefined}>{authorizationUrl && !validAuthorizationUrl ? "Enter a complete http:// or https:// authorization link." : "Included in the finished PDF/report and recap email. It is never shown during presentation mode."}</small></div>{validAuthorizationUrl ? <a className="button secondary compact" href={validAuthorizationUrl} target="_blank" rel="noreferrer">Open link</a> : <span />}</div>
       <div className={styles.flowGrid}>
         <article className={styles.flowCard}><b>ADVANTAGE 360</b><h3>Simple, stable, secure, supported</h3><p>A client-friendly introduction to what the managed relationship means in everyday terms.</p><strong>One IT team</strong><small>Cards expand during presentation</small></article>
-        <article className={styles.flowCard}><b>SECURITY</b><h3>Protection with people behind it</h3><p>Shows security activity, what happened when an incident occurred, and what Advantage did about it.</p><strong>{incidents ? `${incidents} incident${incidents === 1 ? "" : "s"} reported` : "No incidents reported"}</strong><small>Monitoring → investigation → response</small></article>
+        {hasHuntressMetrics(project) && <article className={styles.flowCard}><b>SECURITY</b><h3>Protection with people behind it</h3><p>Shows security activity, what happened when an incident occurred, and what Advantage did about it.</p><strong>{incidents ? `${incidents} incident${incidents === 1 ? "" : "s"} reported` : "No incidents reported"}</strong><small>Monitoring → investigation → response</small></article>}
         <article className={styles.flowCard}><b>TECHNOLOGY HEALTH</b><h3>What the new owner is inheriting</h3><p>Lifecycle, hardware, network, operating-system, and storage awareness without project pressure.</p><strong>{agingCount} aging system{agingCount === 1 ? "" : "s"}</strong><small>{lifecycle.inventoryTotal} total managed assets</small></article>
         <article className={styles.flowCard}><b>IT AGREEMENT</b><h3>Monthly services and pricing</h3><p>Line items, quantities, price per item, monthly totals, and the complete monthly agreement total.</p><strong>{newOwnershipMoney(agreement.monthlyTotal)}</strong><small>Monthly agreement</small></article>
         <article className={styles.flowCard}><b>RECAP</b><h3>A clear starting point</h3><p>Explains what the client now knows, what Advantage handles, and where the authorization link will be provided.</p><strong>Ready to review</strong><small>One presentation · one PDF · one recap email</small></article>

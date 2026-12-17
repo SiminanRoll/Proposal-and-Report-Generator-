@@ -1,5 +1,7 @@
 "use client";
 
+import { inventoryReportDevices } from "@/lib/outcomes/client-report-data";
+import { hasHuntressMetrics } from "@/lib/outcomes/client-report-score";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
@@ -74,7 +76,7 @@ function SourceWorkspaceRow({ source, busy, onAttach, onDetach }: { source: Sour
       <span className={source.required ? "required-tag" : "optional-tag"}>{source.required ? "Required" : "Optional"}</span>
       <input ref={inputRef} hidden type="file" multiple={source.multiple} accept={source.acceptedExtensions.join(",")} onChange={(event: ChangeEvent<HTMLInputElement>) => { const files = Array.from(event.target.files ?? []) as File[]; if (files.length) void onAttach(source, files); event.currentTarget.value = ""; }} />
       <button className="button secondary compact" disabled={busy} type="button" onClick={() => inputRef.current?.click()}><FileIcon />{source.files.length ? (source.multiple ? "Add" : "Replace") : "Attach"}</button>
-      {source.files.length > 0 && !source.required && ["far-brief", "remote-access-inventory"].includes(source.kind) && <button className="button secondary compact" disabled={busy} type="button" onClick={() => void onDetach(source)}>Remove file</button>}
+      {source.files.length > 0 && !source.required && ["far-brief", "remote-access-inventory", "huntress-pdf"].includes(source.kind) && <button className="button secondary compact" disabled={busy} type="button" onClick={() => void onDetach(source)}>Remove file</button>}
     </div>
   );
 }
@@ -133,7 +135,9 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
       .filter((item) => rank.has(item.key))
       .sort((a, b) => (rank.get(a.key) ?? 99) - (rank.get(b.key) ?? 99));
   }, [project]);
-  const hasOutcome = project ? outcomeReady(project) : false;
+  const missingInventory = useMemo(() => project?.type === "client-report" && !project.a360Conversation
+    && inventoryReportDevices(project).length === 0, [project]);
+  const hasOutcome = project ? outcomeReady(project) && !missingInventory : false;
 
   useEffect(() => {
     if (!project || project.type !== "client-report") return;
@@ -235,7 +239,7 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
   }
 
   async function detachOptionalSource(source: SourceDocument) {
-    if (source.required || !["far-brief", "remote-access-inventory"].includes(source.kind)) return;
+    if (source.required || !["far-brief", "remote-access-inventory", "huntress-pdf"].includes(source.kind)) return;
     const files = source.files.map((file) => file.id);
     const sources = currentProject.sources.map((item) => item.id === source.id ? withSourceFiles(item, []) : item);
     const refreshed = projectWithRebuiltIntelligence({ ...currentProject, sources, findings: [], recommendations: [], presentation: { ...currentProject.presentation, executiveSummary: "" } });
@@ -339,6 +343,7 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
   }
 
   function createOutcome() {
+    if (missingInventory || busySourceId || reprocessingSources) return;
     // No FAR means no extra step, and no FAR-specific report section.
     if (currentProject.type === "client-report") {
       const attachedFar = currentProject.sources.find((source) => source.kind === "far-brief" && source.files.length > 0);
@@ -389,16 +394,17 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
   return (
     <div className="workspace-page">
       {streamlinedReport ? <header className="report-workspace-header">
-        <Link className="report-workspace-back" href="/">← Workspaces</Link>
+        <Link className="report-workspace-back" href="/generator/">← Workspaces</Link>
         <div className="report-workspace-identity">
           <span className="report-workspace-avatar" aria-hidden="true">{currentProject.client.name.trim().slice(0, 2).toUpperCase()}</span>
           <div><h1>{currentProject.client.name}</h1><div className="report-workspace-meta"><label><span>Client wording</span><select value={isPresetOrganizationTerm(currentProject.client.organizationTerm || "practice") ? (currentProject.client.organizationTerm || "practice").toLowerCase() : "__custom__"} onChange={(event: ChangeEvent<HTMLSelectElement>) => { const selected = event.target.value; if (selected === "__custom__") { const custom = window.prompt("Enter the word you want to use for this organization:", "organization"); if (custom?.trim()) updateOrganizationTerm(custom); return; } updateOrganizationTerm(selected); }} aria-label="How to refer to the organization"><option value="practice">Practice</option><option value="firm">Firm</option><option value="hospital">Hospital</option><option value="business">Business</option><option value="organization">Organization</option><option value="__custom__">Custom term…</option></select></label><span className={`save-indicator ${saved ? "visible" : ""}`}>Saved</span></div></div>
         </div>
-        {canEditReportAppointment && <div className="report-workspace-appointment">
+        {canEditReportAppointment && <details className="report-workspace-appointment">
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Appointment in this report</summary>
           <div className="report-workspace-appointment-heading"><strong>Appointment in this report</strong><span>Reschedule the date, time, time zone or Technology Consultant. Changes appear in the presentation and next PDF. Update the calendar booking separately.</span></div>
           <OnsitePlanningScheduler project={currentProject} onUpdate={update} variant="toolbar"
             title="Schedule a Technology Consultant review" copy="Confirm the date and time of the next review." outcomes={[]}/>
-        </div>}
+        </details>}
       </header> : <div className="workspace-header">
         <div><Link className="back-link" href="/">← Workspaces</Link><span className={`accent-text-${currentTemplate.accent}`}>{currentTemplate.eyebrow}</span><h1>{currentProject.client.name}</h1><input className="project-name-input" value={currentProject.name} onChange={(event: ChangeEvent<HTMLInputElement>) => update({ ...currentProject, name: event.target.value })} aria-label="Workspace name" /><label className="organization-term-control"><span>Client wording</span><div className="organization-term-picker compact"><select value={isPresetOrganizationTerm(currentProject.client.organizationTerm || "practice") ? (currentProject.client.organizationTerm || "practice").toLowerCase() : "__custom__"} onChange={(event: ChangeEvent<HTMLSelectElement>) => { const selected = event.target.value; if (selected === "__custom__") { const custom = window.prompt("Enter the word you want to use for this organization:", "organization"); if (custom?.trim()) updateOrganizationTerm(custom); return; } updateOrganizationTerm(selected); }} aria-label="How to refer to the organization"><option value="practice">Practice</option><option value="firm">Firm</option><option value="hospital">Hospital</option><option value="business">Business</option><option value="organization">Organization</option><option value="__custom__">Custom term…</option></select>{!isPresetOrganizationTerm(currentProject.client.organizationTerm || "practice") && <input value={currentProject.client.organizationTerm || ""} onChange={(event: ChangeEvent<HTMLInputElement>) => updateOrganizationTerm(event.target.value)} placeholder="Custom term" aria-label="Custom organization term" />}</div></label></div>
         <div className="workspace-header-actions"><span className={`save-indicator ${saved ? "visible" : ""}`}>Saved</span><span className={`status-pill status-${currentProject.status}`}>{statusLabel(currentProject)}</span><button className="button secondary" type="button" onClick={async () => { await deleteProject(currentProject.id); window.location.assign("/"); }}>Delete</button></div>
@@ -424,12 +430,16 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
         <div className={`rail-step ${hasOutcome ? "complete" : !openExceptions.length ? "active" : ""}`}><span>{hasOutcome ? <CheckIcon /> : "3"}</span><strong>Package</strong><small>{hasOutcome ? "Ready" : "Generate"}</small></div>
       </div>}
 
+      {missingInventory && <div className="inline-warning" role="alert">
+        This report needs device rows. Attach a device spreadsheet or a ScalePad report with detailed inventory.
+        <button className="button secondary compact" type="button" onClick={openSourceDrawer}>Open sources</button>
+      </div>}
       {!hasOutcome && <section className="generator-command-center" aria-label="Generator controls">
         {currentProject.type === "client-report" && !newOwnershipPackage && <ServerRetirementToggle checked={currentProject.includeServerRetirement === true}
           onChange={(checked) => update({ ...currentProject, includeServerRetirement: checked })} />}
         <div className="generator-command-group"><span>1 · Data</span><div><button className="button secondary compact" type="button" onClick={openSourceDrawer}><FileIcon /> Sources & attachments</button><button className="button secondary compact" disabled={!attachedSources || reprocessingSources} type="button" onClick={() => void reprocessCachedSources()}><SparkIcon />{reprocessingSources ? "Refreshing…" : "Refresh source data"}</button></div></div>
         {!newOwnershipPackage && <div className="generator-command-group planning-mode-group"><span>2 · Planned next step</span><div className="planning-mode-toggle" role="group" aria-label="Recommended planning format"><button type="button" className={planningRecommendationMode(currentProject) === "onsite-review" ? "active" : ""} aria-pressed={planningRecommendationMode(currentProject) === "onsite-review"} onClick={() => setPlanningRecommendationMode("onsite-review")}>Onsite review</button><button type="button" className={planningRecommendationMode(currentProject) === "remote-consultation" ? "active" : ""} aria-pressed={planningRecommendationMode(currentProject) === "remote-consultation"} onClick={() => setPlanningRecommendationMode("remote-consultation")}>Remote consultation</button><button type="button" className={planningRecommendationMode(currentProject) === "hourly-onsite-service" ? "active" : ""} aria-pressed={planningRecommendationMode(currentProject) === "hourly-onsite-service"} onClick={() => setPlanningRecommendationMode("hourly-onsite-service")}>Hourly onsite</button><button type="button" className={planningRecommendationMode(currentProject) === "no-action-needed" ? "active" : ""} aria-pressed={planningRecommendationMode(currentProject) === "no-action-needed"} onClick={() => setPlanningRecommendationMode("no-action-needed")}>No immediate project</button></div></div>}
-        <div className="generator-command-group generator-command-primary"><span>{newOwnershipPackage ? "2" : "3"} · Package</span><div><button className="button primary" type="button" disabled={openExceptions.length > 0 || refreshingFar} onClick={createOutcome}>{refreshingFar ? "Reading FAR…" : "Generate"} {newOwnershipPackage ? "new ownership package" : currentProject.type === "client-report" ? "client report" : "proposal"} <ArrowIcon /></button></div></div>
+        <div className="generator-command-group generator-command-primary"><span>{newOwnershipPackage ? "2" : "3"} · Package</span><div><button className="button primary" type="button" disabled={missingInventory || Boolean(busySourceId) || reprocessingSources || openExceptions.length > 0 || refreshingFar} onClick={createOutcome}>{refreshingFar ? "Reading FAR…" : "Generate"} {newOwnershipPackage ? "new ownership package" : currentProject.type === "client-report" ? "client report" : "proposal"} <ArrowIcon /></button></div></div>
       </section>}
 
       {!hasOutcome && <section className={`intelligence-hero accent-${currentTemplate.accent}`}><div><span className="eyebrow"><SparkIcon /> Source review</span><h2>{openExceptions.length ? `The sources did most of the work. Confirm ${openExceptions.length} item${openExceptions.length === 1 ? "" : "s"}.` : "Everything needed to build the finished package is ready."}</h2><p>{currentProject.intelligence.sourceSummaries.map((item) => item.summary).join(" ") || "Attach the required material to begin."}</p></div><div className="intelligence-score"><strong>{processedFiles}</strong><span>files understood</span></div></section>}
@@ -442,7 +452,11 @@ export function ProjectWorkspace({ projectId, autoPresent = false }: { projectId
             {openExceptions.length > 0 ? (
               <section className="workspace-card exception-card" id="confirmation-items"><div className="workspace-card-heading"><div><span className="section-kicker">Minimal input</span><h2>Confirm only what the sources cannot know.</h2><p>Suggested answers are prefilled when the source provides a useful starting point.</p></div><div className="readiness-ring warning"><strong>{openExceptions.length}</strong><span>remaining</span></div></div><div className="exception-list">{openExceptions.map((item) => <ExceptionRow key={item.id} item={item} onResolve={(value) => resolve(item, value)} />)}</div></section>
             ) : (
-              <section className={`create-outcome-card accent-${currentTemplate.accent}`}><span className="section-kicker">Ready</span><h2>Build the polished package.</h2><p>Use the consolidated controls above to confirm the planned next step and generate the finished report or proposal.</p></section>
+              <section className={`create-outcome-card accent-${currentTemplate.accent}`}>
+                <h2>{missingInventory ? "Inventory required" : "Ready to generate"}</h2>
+                {currentProject.type === "client-report" && <p>{hasHuntressMetrics(currentProject)
+                  ? "Monitoring activity will be included." : "Monitoring activity is omitted from the report and score."}</p>}
+              </section>
             )}
 
             <section className="workspace-card"><div className="workspace-card-heading"><div><span className="section-kicker">At a glance</span><h2>What we found</h2><p>The useful facts are already organized. Supporting evidence stays available below.</p></div></div>{visibleFacts.length ? <div className="fact-grid">{visibleFacts.map((item) => <div className={`fact-card category-${item.category}`} key={item.id}><span>{item.label}</span><strong>{factDisplayValue(item.value)}</strong>{item.confidence !== "high" && <small>{item.confidence} confidence</small>}</div>)}</div> : <div className="empty-inline"><SparkIcon /><div><strong>No structured facts yet</strong><span>Attach or replace a source to run intelligence.</span></div></div>}</section>

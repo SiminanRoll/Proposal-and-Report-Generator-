@@ -55,7 +55,15 @@ function withCurrentSourceSlots(project: Project): Project {
   const template = getProjectTemplate(project.type);
   const present = new Set(current.map((source) => source.kind));
   const added = template.sources.filter((requirement) => !present.has(requirement.kind)).map((requirement) => sourceRequirementState(requirement));
-  return added.length ? { ...project, sources: [...current, ...added] } : project;
+  const sources = [...current, ...added];
+  if (project.type !== "client-report") return added.length ? { ...project, sources } : project;
+  const huntress = sources.find((source) => source.kind === "huntress-pdf");
+  if (huntress) huntress.required = false;
+  if (huntress && !huntress.files.length) {
+    project.intelligence.exceptions = project.intelligence.exceptions.filter((item) =>
+      item.key !== "clientReport.huntressClassification" && item.key !== "source.huntress-pdf.missing");
+  }
+  return { ...project, sources };
 }
 
 function parseProjects(raw: string | null): Project[] {

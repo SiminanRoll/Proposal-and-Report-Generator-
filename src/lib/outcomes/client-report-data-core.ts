@@ -679,6 +679,7 @@ export function inventoryReconciliation(project: Project): InventoryReconciliati
   const suspiciousNames = devices.filter((device) => suspiciousDeviceName(device.sourceDeviceName || device.name, authoritative)).map((device) => device.sourceDeviceName || device.name);
   const messages: string[] = [];
   const informationalMessages: string[] = [];
+  if (project.type === "client-report" && !inventoryTotal) messages.push("Attach an inventory with identifiable device rows before generating a client report.");
   if (sourceTotal && inventoryTotal !== sourceTotal) messages.push(authoritative
     ? `Ninja / Client Compass contains ${sourceTotal} assets, but ${inventoryTotal} device records reached the report.`
     : `Source summary reports ${sourceTotal} assets, but the detailed inventory contains ${inventoryTotal} identifiable device records.`);

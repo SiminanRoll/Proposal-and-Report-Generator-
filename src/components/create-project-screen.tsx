@@ -40,7 +40,7 @@ export function CreateProjectScreen({
   initialContactPhone = "",
   initialContext = "",
   initialCompassClientId = "",
-  initialSourceRecords = {},
+  initialSourceRecords: connectedRecords = {},
   initialReviewOutcome,
   prefillWarning = "",
 }: {
@@ -69,12 +69,17 @@ export function CreateProjectScreen({
   const [newOwnership, setNewOwnership] = useState(false);
   const [includeServerRetirement, setIncludeServerRetirement] = useState(false);
   const [agreementAuthorizationUrl, setAgreementAuthorizationUrl] = useState("");
-  const [sourceFiles, setSourceFiles] = useState<Record<string, File[]>>({});
+  const [uploads, setSourceFiles] = useState<Record<string, File[]>>({});
+  const [replaceInventory, setReplaceInventory] = useState(false);
+  const snapshot = initialCompassClientId && connectedRecords["scalepad-pdf"]?.[0];
+  const initialSourceRecords: Record<string, SourceFileRecord[]> = replaceInventory ? {} : connectedRecords;
   const [submitted, setSubmitted] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [processingLabel, setProcessingLabel] = useState("");
   const [error, setError] = useState("");
 
+  const sourceFiles = useMemo(() => snapshot && !replaceInventory
+    ? { ...uploads, ["scalepad-pdf"]: [] } as Record<string, File[]> : uploads, [uploads, snapshot, replaceInventory]);
   const activeSources = useMemo(
     () => streamlinedClientReport && newOwnership ? [...template.sources, NEW_OWNERSHIP_AGREEMENT_REQUIREMENT] : template.sources,
     [newOwnership, streamlinedClientReport, template.sources],
@@ -138,7 +143,7 @@ export function CreateProjectScreen({
   return (
     <div className={`create-page${streamlinedClientReport ? " streamlined-client-report" : ""}`}>
       <div className="back-row">
-        <Link href="/">← Back to workspaces</Link>
+        <Link href="/generator/">← Back to workspaces</Link>
         {!streamlinedClientReport && <span className={`accent-text-${template.accent}`}>{template.eyebrow}</span>}
       </div>
       <section className={`create-hero accent-${template.accent}`}>
@@ -153,15 +158,7 @@ export function CreateProjectScreen({
       </section>
 
       {prefillWarning && <div className="inline-warning" role="status">{prefillWarning}</div>}
-      {initialCompassClientId && Object.keys(initialSourceRecords).length > 0 && (
-        <div className="generator-prefill-banner">
-          <span>✓</span>
-          <div>
-            <strong>{streamlinedClientReport ? "Client Compass data connected" : "Managed-client data connected"}</strong>
-            {!streamlinedClientReport && <small>The committed Client Compass snapshot will supply the lifecycle and hardware source. Attach current security material where required.</small>}
-          </div>
-        </div>
-      )}
+
 
       <div className="create-layout">
         <div className="create-main">
@@ -186,23 +183,28 @@ export function CreateProjectScreen({
           <section className="form-card">
             <div className="form-section-number">02</div>
             <div className="form-section-copy">
-              {streamlinedClientReport ? <><h2>Sources</h2>{newOwnership && <p>The New Ownership format adds the new IT agreement as a required source so services, line items, and totals can flow into the same package.</p>}</> : <><span className="section-kicker">Sources</span><h2>Attach what the app should understand</h2><p>Required sources are analyzed before the workspace opens. Optional material can be added now or later.</p></>}
+              {streamlinedClientReport ? <><h2>Sources</h2><p>Inventory is required. Without a Huntress report, monitoring activity and its score are omitted.</p>{newOwnership && <p>The New Ownership format adds the new IT agreement as a required source so services, line items, and totals can flow into the same package.</p>}</> : <><span className="section-kicker">Sources</span><h2>Attach what the app should understand</h2><p>Required sources are analyzed before the workspace opens. Optional material can be added now or later.</p></>}
             </div>
             <div className="source-stack">
-              {activeSources.map((requirement) => (
-                <div key={requirement.kind} className="generator-prefilled-source-group">
-                  {(initialSourceRecords[requirement.kind] ?? []).map((record) => (
-                    <div className="generator-prefilled-source" key={record.id}>
-                      <span>✓</span>
-                      <div>
-                        <strong>{streamlinedClientReport ? "Client Compass inventory connected" : "Current Client Compass snapshot connected"}</strong>
-                        {!streamlinedClientReport && <small>{record.name} · imported inventory will flow directly into the generator</small>}
-                      </div>
-                    </div>
-                  ))}
-                  <SourceUploadCard requirement={requirement} files={sourceFiles[requirement.kind] ?? []} compact={streamlinedClientReport} onChange={(files) => setSourceFiles((current) => ({ ...current, [requirement.kind]: files }))} />
-                </div>
-              ))}
+              {snapshot && <label className="agreement-toolbar-toggle">
+                <input type="checkbox" checked={replaceInventory} disabled={processing}
+                  onChange={(event) => setReplaceInventory(event.target.checked)} />
+                <span>Use uploaded inventory instead of the Compass snapshot</span>
+              </label>}
+              {activeSources.map((requirement) => {
+                const inventory = requirement.kind === "scalepad-pdf";
+                if (inventory && snapshot && !replaceInventory) return (
+                  <div key={requirement.kind} className="generator-prefilled-source"><span>✓</span>
+                    <div><strong>Client Compass inventory connected</strong><small>{snapshot.name}</small></div>
+                  </div>
+                );
+                const upload = <SourceUploadCard requirement={requirement} files={sourceFiles[requirement.kind] ?? []}
+                  compact={streamlinedClientReport} onChange={(files) => setSourceFiles((current) => ({ ...current, [requirement.kind]: files }))} />;
+                return <div key={requirement.kind} className="generator-prefilled-source-group">
+                  {requirement.required || requirement.kind === "huntress-pdf" ? upload :
+                    <details><summary>{requirement.label} · {hasSource(requirement.kind) ? "Attached" : "Optional"}</summary>{upload}</details>}
+                </div>;
+              })}
               {submitted && !requiredComplete && <div className="inline-warning">Attach each required source before creating the workspace.</div>}
             </div>
           </section>
@@ -218,10 +220,10 @@ export function CreateProjectScreen({
 
         <aside className="create-summary-card">
           <span className="section-kicker">{streamlinedClientReport ? (newOwnership ? "New Ownership" : "Sources") : "Source intelligence"}</span>
-          <h2>{streamlinedClientReport ? (requiredComplete && authorizationReady ? "Ready" : newOwnership ? "Complete the ownership package" : "Required files") : (requiredComplete ? "Ready to read the source material" : "Attach the required sources")}</h2>
+          <h2>{streamlinedClientReport ? (clientName.trim().length < 2 ? "Enter a client name" : requiredComplete && authorizationReady ? "Ready" : newOwnership ? "Complete the ownership package" : "Required files") : (requiredComplete ? "Ready to read the source material" : "Attach the required sources")}</h2>
           <div className="summary-stat"><strong>{fileCount}</strong><span>{streamlinedClientReport ? `file${fileCount === 1 ? "" : "s"}` : `file${fileCount === 1 ? "" : "s"} across ${sourceCount} source groups`}</span></div>
           <ul>{activeSources.map((source) => <li key={source.kind} className={hasSource(source.kind) ? "complete" : ""}><span>{hasSource(source.kind) ? "✓" : "○"}</span>{source.label}{!source.required && <small>optional</small>}</li>)}{newOwnership && <li className={authorizationReady ? "complete" : ""}><span>{authorizationReady ? "✓" : "○"}</span>Agreement authorization link</li>}</ul>
-          {processing ? <div className="processing-panel"><SparkIcon /><strong>Analyzing sources</strong><span>{processingLabel}</span><div className="processing-bar"><i /></div></div> : <button className="button primary full" type="button" onClick={handleCreate}>{streamlinedClientReport ? (newOwnership ? "Create New Ownership package" : "Create review") : "Analyze and create workspace"} <ArrowIcon /></button>}
+          {processing ? <div className="processing-panel"><SparkIcon /><strong>Analyzing sources</strong><span>{processingLabel}</span><div className="processing-bar"><i /></div></div> : <button className="button primary full" type="button" disabled={processing} onClick={handleCreate}>{streamlinedClientReport ? (newOwnership ? "Create New Ownership package" : "Create review") : "Analyze and create workspace"} <ArrowIcon /></button>}
           {error && <p className="field-error block-error">{error}</p>}
           {!streamlinedClientReport && <p className="summary-note">Files are processed inside this browser. Source documents are never uploaded or sent to an application server; cached copies stay in this browser on this device.</p>}
         </aside>

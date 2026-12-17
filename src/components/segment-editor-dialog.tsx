@@ -1,5 +1,6 @@
 "use client";
 
+import { matchesClient } from "@/lib/compass/client-search";
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import type { CompassDataset } from "@/lib/compass/types";
@@ -58,9 +59,12 @@ interface Props {
 
 export function SegmentEditorDialog({ open, segment, dataset, onClose, onSave, onDelete }: Props) {
   const [draft, setDraft] = useState<SegmentDefinition | null>(segment ? structuredClone(segment) : null);
+  const [clientFilter, setClientFilter] = useState("");
   const [error, setError] = useState("");
-  useEffect(() => { if (open) { setDraft(segment ? structuredClone(segment) : null); setError(""); } }, [open, segment]);
+  useEffect(() => { if (open) { setClientFilter(""); setDraft(segment ? structuredClone(segment) : null); setError(""); } }, [open, segment]);
   const sortedClients = useMemo(() => (dataset?.clients || []).slice().sort((left, right) => left.name.localeCompare(right.name)), [dataset]);
+  const visibleClients = sortedClients.filter((client) => !clientFilter || matchesClient(client, clientFilter)
+    || draft?.includeClientIds.includes(client.id) || draft?.excludeClientIds.includes(client.id));
   if (!open || !draft) return null;
 
   const updateRule = (ruleId: string, patch: Partial<SegmentDefinition["rules"][number]>) => {
@@ -99,10 +103,11 @@ export function SegmentEditorDialog({ open, segment, dataset, onClose, onSave, o
           <label className="segment-field" style={{ gridColumn: "1 / -1" }}><span>Description</span><input value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} placeholder="Optional internal context" /></label>
         </div>
 
-        <section className="segment-editor-section"><div className="segment-editor-section-heading"><div><span className="compass-kicker">Identity</span><h3>Color &amp; icon</h3></div><div className="segment-editor-preview" style={{ "--segment-color": draft.color } as CSSProperties}><span><SegmentIcon name={draft.icon} /></span><strong>{draft.title || "Segment"}</strong></div></div>
+        <details className="segment-editor-section">
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Color and icon</summary>
           <div className="segment-color-row"><input type="color" value={draft.color} onChange={(event) => setDraft({ ...draft, color: event.target.value })} aria-label="Segment color" />{COLORS.map((color) => <button type="button" key={color} className={draft.color.toLowerCase() === color.toLowerCase() ? "is-selected" : ""} style={{ background: color }} aria-label={`Use ${color}`} onClick={() => setDraft({ ...draft, color })} />)}</div>
           <div className="segment-icon-row">{ICONS.map((icon) => <button type="button" key={icon} className={draft.icon === icon ? "is-selected" : ""} onClick={() => setDraft({ ...draft, icon })}><SegmentIcon name={icon} /><span>{icon}</span></button>)}</div>
-        </section>
+        </details>
 
         <section className="segment-editor-section"><div className="segment-editor-section-heading"><div><span className="compass-kicker">Enrollment</span><h3>Rules</h3><p>Build with device age, device counts, operating system, opportunity, workflow, or client details.</p></div><label className="segment-match-mode"><span>Match</span><select value={draft.matchMode} onChange={(event) => setDraft({ ...draft, matchMode: event.target.value === "any" ? "any" : "all" })}><option value="all">All rules</option><option value="any">Any rule</option></select></label></div>
           <div className="segment-rule-list">{draft.rules.map((rule) => {
@@ -138,12 +143,16 @@ export function SegmentEditorDialog({ open, segment, dataset, onClose, onSave, o
           <button className="segment-add-rule" type="button" onClick={() => setDraft({ ...draft, rules: [...draft.rules, newSegmentRule()] })}>+ Add rule</button>
         </section>
 
-        <section className="segment-editor-section"><div className="segment-editor-section-heading"><div><span className="compass-kicker">Card back</span><h3>Tracked stats</h3><p>Choose up to three stats shown when the segment card flips.</p></div><span className="segment-stat-count">{draft.stats.length}/3</span></div>
+        <details className="segment-editor-section">
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>Card statistics · {draft.stats.length}/3</summary>
           <div className="segment-stat-options">{SEGMENT_STAT_OPTIONS.map((stat) => <label key={stat.id} className={draft.stats.includes(stat.id) ? "is-selected" : ""}><input type="checkbox" checked={draft.stats.includes(stat.id)} disabled={!draft.stats.includes(stat.id) && draft.stats.length >= 3} onChange={() => toggleStat(stat.id)} /><span>{stat.label}</span></label>)}</div>
-        </section>
+        </details>
 
         {sortedClients.length > 0 && <section className="segment-editor-section"><div className="segment-editor-section-heading"><div><span className="compass-kicker">Overrides</span><h3>Manual include / exclude</h3><p>Optional exceptions always win over the rule engine.</p></div></div>
-          <div className="segment-editor-grid"><label className="segment-field"><span>Always include</span><select multiple value={draft.includeClientIds} onChange={(event) => setDraft({ ...draft, includeClientIds: selectedOptionValues(event.currentTarget).filter((id) => !draft.excludeClientIds.includes(id)) })}>{sortedClients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label><label className="segment-field"><span>Always exclude</span><select multiple value={draft.excludeClientIds} onChange={(event) => setDraft({ ...draft, excludeClientIds: selectedOptionValues(event.currentTarget).filter((id) => !draft.includeClientIds.includes(id)) })}>{sortedClients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label></div>
+          <label className="segment-field"><span>Find clients · selected exceptions stay visible</span>
+            <input type="search" value={clientFilter} onChange={(event) => setClientFilter(event.target.value)} placeholder="Name, contact or city" />
+          </label>
+          <div className="segment-editor-grid"><label className="segment-field"><span>Always include ({draft.includeClientIds.length})</span><select multiple value={draft.includeClientIds} onChange={(event) => setDraft({ ...draft, includeClientIds: selectedOptionValues(event.currentTarget).filter((id) => !draft.excludeClientIds.includes(id)) })}>{visibleClients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label><label className="segment-field"><span>Always exclude ({draft.excludeClientIds.length})</span><select multiple value={draft.excludeClientIds} onChange={(event) => setDraft({ ...draft, excludeClientIds: selectedOptionValues(event.currentTarget).filter((id) => !draft.includeClientIds.includes(id)) })}>{visibleClients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label></div>
         </section>}
         {error && <div className="segment-editor-error" role="alert">{error}</div>}
       </div>

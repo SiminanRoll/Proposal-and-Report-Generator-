@@ -30,7 +30,7 @@ test("Quick Present reuses a finished local client report before asking for anot
 
 test("Quick Present asks only for Huntress when a finished report is unavailable and can generate the package", () => {
   assert.match(controller, /Add current Huntress PDF/);
-  assert.match(controller, /Security activity is the only missing source/);
+  assert.match(controller, /Skip to omit monitoring activity and its score/);
   assert.match(controller, /expectedKind: "huntress-pdf"/);
   assert.match(controller, /buildCompassGeneratorPrefill/);
   assert.match(controller, /createProject\(/);

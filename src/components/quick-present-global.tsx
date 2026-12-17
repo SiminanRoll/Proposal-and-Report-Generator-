@@ -6,6 +6,8 @@ import { useCompassState } from "@/lib/compass/store";
 import { buildCompassGeneratorPrefill } from "@/lib/compass/generator-bridge";
 import { QUICK_PRESENT_EVENT, requestQuickPresent, type QuickPresentEventDetail } from "@/lib/compass/quick-present-events";
 import { createId, createProject, withSourceFiles } from "@/lib/projects/factory";
+import { inventoryReportDevices } from "@/lib/outcomes/client-report-data";
+import { matchesClient } from "@/lib/compass/client-search";
 import { listProjects, saveProject } from "@/lib/projects/store";
 import { saveLocalSourceFile } from "@/lib/projects/file-store";
 import type { Project, SourceFileRecord } from "@/lib/projects/types";
@@ -21,10 +23,9 @@ function projectCompassClientId(project: Project): string {
   return typeof value === "string" ? value : "";
 }
 
-function findClientReportProject(clientId: string, clientName: string): Project | undefined {
-  const projects = listProjects().filter((project) => project.type === "client-report");
+function findClientReportProject(clientId: string, clientName: string, projects = listProjects().filter((project) => project.type === "client-report")): Project | undefined {
   return projects.find((project) => projectCompassClientId(project) === clientId)
-    ?? projects.find((project) => normalize(project.client.name) === normalize(clientName));
+    ?? projects.find((project) => !projectCompassClientId(project) && normalize(project.client.name) === normalize(clientName));
 }
 
 function huntressSource(project: Project) {
@@ -54,12 +55,14 @@ export function QuickPresentGlobal() {
   useEffect(() => { setMounted(true); }, []);
 
   const selectedClient = useMemo(() => dataset?.clients.find((client) => client.id === clientId) ?? null, [clientId, dataset]);
+  const savedReports = useMemo(() => pickerOpen && !selectedClient
+    ? listProjects().filter((project) => project.type === "client-report") : [], [pickerOpen, selectedClient]);
   const searchResults = useMemo(() => {
     if (!dataset) return [];
     const needle = normalize(query);
     if (!needle) return dataset.clients.slice().sort((a, b) => a.name.localeCompare(b.name)).slice(0, 12);
     return dataset.clients
-      .filter((client) => normalize([client.name, client.primaryContact, client.primaryContactEmail].filter(Boolean).join(" ")).includes(needle))
+      .filter((client) => matchesClient(client, query) || normalize([client.name, client.primaryContact, client.primaryContactEmail].filter(Boolean).join(" ")).includes(needle))
       .sort((a, b) => a.name.localeCompare(b.name))
       .slice(0, 12);
   }, [dataset, query]);
@@ -83,6 +86,13 @@ export function QuickPresentGlobal() {
     const client = dataset.clients.find((item) => item.id === nextClientId);
     if (!client) return;
     const project = findClientReportProject(client.id, client.name);
+    if (project && !inventoryReportDevices(project).length) {
+      setClientId(client.id);
+      setPickerOpen(true);
+      setNeedsWorkspaceReview(project);
+      setStatus("Add detailed inventory to this workspace before presenting.");
+      return;
+    }
     if (project && outcomeReady(project)) {
       goToPresentation(project);
       return;
@@ -98,6 +108,10 @@ export function QuickPresentGlobal() {
       setPickerOpen(true);
       setNeedsWorkspaceReview(project);
       setStatus(`${openExceptions(project)} confirmation${openExceptions(project) === 1 ? " is" : "s are"} still required before presentation.`);
+      return;
+    }
+    if (!project && !dataset.devices.some((device) => device.clientId === client.id)) {
+      window.location.assign(`/create/?type=client-report&compassClientId=${encodeURIComponent(client.id)}`);
       return;
     }
     setClientId(client.id);
@@ -140,16 +154,18 @@ export function QuickPresentGlobal() {
   };
 
   const generateAndPresent = async () => {
-    if (!dataset || !selectedClient || !file || busy) return;
+    if (!dataset || !selectedClient || busy) return;
     setBusy(true);
-    setStatus(`Reading ${file.name}…`);
+    setStatus(file ? `Reading ${file.name}…` : "Preparing inventory…");
     setNeedsWorkspaceReview(null);
     try {
-      const huntressRecord = await analyzeHuntress(file);
+      const huntressRecord = file ? await analyzeHuntress(file) : null;
       const existing = findClientReportProject(selectedClient.id, selectedClient.name);
       let project: Project;
 
-      if (existing) {
+      if (existing && !huntressRecord) {
+        project = existing;
+      } else if (existing && huntressRecord) {
         const nextSources = existing.sources.map((source) => source.kind === "huntress-pdf" ? withSourceFiles(source, [huntressRecord]) : source);
         project = projectWithRebuiltIntelligence({
           ...existing,
@@ -169,16 +185,16 @@ export function QuickPresentGlobal() {
           contactEmail: prefill.contactEmail,
           contactPhone: prefill.contactPhone,
           painPoints: prefill.context,
-          sourceRecords: { ...prefill.sourceRecords, "huntress-pdf": [huntressRecord] },
+          sourceRecords: huntressRecord ? { ...prefill.sourceRecords, "huntress-pdf": [huntressRecord] } : prefill.sourceRecords,
           reviewOutcome: prefill.reviewOutcome,
         });
       }
 
       const remaining = openExceptions(project);
-      if (remaining > 0) {
+      if (remaining > 0 || !inventoryReportDevices(project).length) {
         saveProject(project);
         setNeedsWorkspaceReview(project);
-        setStatus(`Huntress is attached. ${remaining} confirmation${remaining === 1 ? " is" : "s are"} still required before the client presentation can be generated.`);
+        setStatus(`${remaining} confirmation${remaining === 1 ? " is" : "s are"} still required before the client presentation can be generated.`);
         return;
       }
 
@@ -201,17 +217,17 @@ export function QuickPresentGlobal() {
         {!selectedClient ? <div className="quick-present-client-picker">
           <label><span>Client</span><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search clients…" /></label>
           <div className="quick-present-client-results">{searchResults.map((client) => {
-            const project = findClientReportProject(client.id, client.name);
-            const readyProject = Boolean(project && outcomeReady(project));
+            const project = findClientReportProject(client.id, client.name, savedReports);
+            const readyProject = Boolean(project && outcomeReady(project) && inventoryReportDevices(project).length);
             return <button key={client.id} type="button" onClick={() => chooseClient(client.id)}><span><strong>{client.name}</strong><small>{client.primaryContact || client.primaryContactEmail || "Client Compass account"}</small></span><em>{readyProject ? "Ready to present" : "Quick generate"}</em></button>;
           })}</div>
         </div> : <div className="quick-present-generate">
           {needsWorkspaceReview ? <div className="quick-present-review-needed"><strong>Workspace confirmation needed</strong><p>{status}</p><button className="button primary full" type="button" onClick={() => window.location.assign(`/project/?id=${encodeURIComponent(needsWorkspaceReview.id)}`)}>Open workspace</button></div> : <>
             <div className="quick-present-summary"><span>Client Compass snapshot</span><strong>Connected</strong><small>Lifecycle, devices, current review history, and client context are already supplied.</small></div>
             <input ref={inputRef} hidden type="file" accept="application/pdf,.pdf" onChange={(event) => { const next = event.currentTarget.files?.[0] ?? null; setFile(next); setStatus(""); event.currentTarget.value = ""; }} />
-            <button className={`quick-present-huntress-drop${file ? " has-file" : ""}`} type="button" onClick={() => inputRef.current?.click()} disabled={busy}><span>{file ? "✓" : "+"}</span><div><strong>{file ? file.name : "Add current Huntress PDF"}</strong><small>{file ? "Ready to generate" : "Security activity is the only missing source."}</small></div></button>
+            <button className={`quick-present-huntress-drop${file ? " has-file" : ""}`} type="button" onClick={() => inputRef.current?.click()} disabled={busy}><span>{file ? "✓" : "+"}</span><div><strong>{file ? file.name : "Add current Huntress PDF"}</strong><small>{file ? "Ready to generate" : "Optional. Skip to omit monitoring activity and its score."}</small></div></button>
             {status && <div className="quick-present-status" role="status">{status}</div>}
-            <footer><button className="button secondary" type="button" onClick={() => { setClientId(""); setFile(null); setStatus(""); }}>Choose another client</button><button className="button primary" type="button" disabled={!file || busy} onClick={() => void generateAndPresent()}>{busy ? "Generating…" : "Generate & Present"}</button></footer>
+            <footer><button className="button secondary" type="button" onClick={() => { setClientId(""); setFile(null); setStatus(""); }}>Choose another client</button><button className="button primary" type="button" disabled={busy} onClick={() => void generateAndPresent()}>{busy ? "Generating…" : "Generate & Present"}</button></footer>
           </>}
         </div>}
       </section>

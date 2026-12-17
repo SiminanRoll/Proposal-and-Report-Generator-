@@ -237,6 +237,6 @@ export function buildCompassGeneratorPrefill(dataset: CompassDataset, clientId: 
     contactPhone: client.primaryContactPhone,
     reviewOutcome: client.reviewOutcome,
     context: `Client Compass Priority ${summary.priorityScore} — ${summary.priorityTier}. ${summary.topDrivers.join("; ")}. Current opportunity categories: ${memberships.join(", ") || "none"}.`,
-    sourceRecords: { "scalepad-pdf": [source] },
+    sourceRecords: devices.length ? { "scalepad-pdf": [source] } : {},
   };
 }

@@ -590,7 +590,7 @@ export function buildProjectIntelligence(input: {
   if (input.type === "client-report") {
     const types = analyses.map(({ analysis }) => analysis.sourceType);
     if (!types.includes("scalepad")) exceptions.push(openException({ key: "clientReport.scalepadClassification", prompt: "Confirm the lifecycle/device source", reason: "The attached lifecycle or device source was not confidently recognized.", category: "lifecycle", suggestedValue: "", sourceFileIds: [] }));
-    if (!types.includes("huntress")) exceptions.push(openException({ key: "clientReport.huntressClassification", prompt: "Confirm the Huntress source", reason: "The attached security report was not confidently recognized as Huntress.", category: "security", suggestedValue: "", sourceFileIds: [] }));
+    if (input.sources.some((source) => source.kind === "huntress-pdf" && source.files.length) && !types.includes("huntress")) exceptions.push(openException({ key: "clientReport.huntressClassification", prompt: "Confirm the Huntress source", reason: "The attached security report was not confidently recognized as Huntress.", category: "security", suggestedValue: "", sourceFileIds: [] }));
 
     const authoritativeInventory = Boolean(valueFor(facts, "compass.authoritativeInventory"));
     const multiSiteInventory = Boolean(valueFor(facts, "scalepad.multiSite"));

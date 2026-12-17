@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { matchesClient } from "@/lib/compass/client-search";
+import type { CompassDataset } from "@/lib/compass/types";
+import { useEffect, useRef, useState } from "react";
 import { CybersecurityFocusWorkspace } from "./cybersecurity-focus-workspace";
 import { OwnershipHandoff } from "./ownership-handoff";
 import { CreateProjectScreen } from "./create-project-screen";
@@ -40,6 +42,9 @@ const EMPTY_INITIAL_VALUES: InitialValues = {
 export function CreatePageClient() {
   const [projectType, setProjectType] = useState<ProjectType | null | undefined>(undefined);
   const [initialValues, setInitialValues] = useState<InitialValues>(EMPTY_INITIAL_VALUES);
+  const dirty = useRef(false);
+  const [clients, setClients] = useState<CompassDataset | null>(null);
+  const [query, setQuery] = useState("");
   const [prefillWarning, setPrefillWarning] = useState("");
 
   useEffect(() => {
@@ -55,7 +60,7 @@ export function CreatePageClient() {
         context: params.get("context")?.trim() ?? "",
         compassClientId: params.get("compassClientId")?.trim() ?? "",
       };
-      if (!resolvedType || !fallback.compassClientId) {
+      if (!resolvedType || resolvedType === "inventory-report") {
         if (!cancelled) {
           setProjectType(resolvedType);
           setInitialValues(fallback);
@@ -64,7 +69,16 @@ export function CreatePageClient() {
       }
       try {
         const dataset = await loadCompassDataset();
-        const prefill = dataset ? buildCompassGeneratorPrefill(dataset, fallback.compassClientId) : null;
+        if (!cancelled) setClients(dataset);
+        const client = dataset?.clients.find((item) => item.id === fallback.compassClientId);
+        if (client) {
+          fallback.clientName = client.name;
+          fallback.contactName = client.primaryContact;
+          fallback.contactRole = client.primaryContactRole;
+          fallback.contactPhone = client.primaryContactPhone;
+          fallback.contactEmail = client.primaryContactEmail;
+        }
+        const prefill = dataset && fallback.compassClientId ? buildCompassGeneratorPrefill(dataset, fallback.compassClientId) : null;
         if (!cancelled) {
           setProjectType(resolvedType);
           setInitialValues(prefill ? {
@@ -78,7 +92,7 @@ export function CreatePageClient() {
             sourceRecords: resolvedType === "client-report" ? prefill.sourceRecords : {},
             reviewOutcome: resolvedType === "client-report" ? prefill.reviewOutcome : emptyReviewOutcome(),
           } : fallback);
-          if (!prefill) setPrefillWarning("The selected Client Compass client could not be found in the current snapshot. Basic URL details were preserved.");
+          if (!client && fallback.compassClientId) setPrefillWarning("The selected Client Compass client could not be found in the current snapshot. Basic URL details were preserved.");
         }
       } catch {
         if (!cancelled) {
@@ -104,13 +118,23 @@ export function CreatePageClient() {
     );
   }
 
+  const matches = query.trim() ? clients?.clients.filter((client) => matchesClient(client, query)).slice(0, 10) ?? [] : [];
+  function chooseClient(id: string) {
+    const url = new URL(window.location.href);
+    for (const key of ["client", "contact", "context", "compassClientId"]) url.searchParams.delete(key);
+    if (id) url.searchParams.set("compassClientId", id);
+    if (dirty.current && !window.confirm("Start a fresh workspace for this selection? Unsaved entries and attachments will be cleared.")) return;
+    window.location.assign(url.href);
+  }
+
+  const workspace = () => {
   if (projectType === "cybersecurity-focus") return <CybersecurityFocusWorkspace initial={initialValues} />;
   if (projectType === "ownership-handoff") return <OwnershipHandoff initialClientName={initialValues.clientName} />;
   if (projectType === "inventory-report") return <StartInventoryReport initialClientId={initialValues.compassClientId} initialClientName={initialValues.clientName} />;
   if (projectType === "server-retirement") return <StartServerRetirement initialClientName={initialValues.clientName} />;
 
   return <CreateProjectScreen
-    projectType={projectType}
+    projectType={projectType!}
     initialClientName={initialValues.clientName}
     initialContactName={initialValues.contactName}
     initialContactRole={initialValues.contactRole}
@@ -122,4 +146,23 @@ export function CreatePageClient() {
     initialReviewOutcome={initialValues.reviewOutcome}
     prefillWarning={prefillWarning}
   />;
+  }
+
+  return <>
+    {clients && clients.clients.length > 0 && <section className="workspace-card" aria-label="Client selection">
+      {initialValues.compassClientId && !prefillWarning
+        ? <div className="workspace-card-heading"><strong>{initialValues.clientName}</strong>
+          <button className="button secondary compact" type="button" onClick={() => chooseClient("")}>Change client</button></div>
+        : <label className="wide-field"><span>Start with a saved client</span>
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search by company, contact, email or city" />
+        </label>}
+      {query.trim() && <div className="source-stack">
+        {matches.length ? matches.map((client) => <button className="button secondary" key={client.id} type="button"
+          onClick={() => chooseClient(client.id)}>{[client.name, client.city, client.primaryContact].filter(Boolean).join(" · ")}</button>)
+          : <small>No match. Enter the details below.</small>}
+      </div>}
+    </section>}
+    <div style={{ display: "contents" }} onChangeCapture={() => { dirty.current = true; }}>{workspace()}</div>
+  </>;
 }

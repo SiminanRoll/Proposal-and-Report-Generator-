@@ -1,5 +1,6 @@
 "use client";
 
+import { matchesClient } from "@/lib/compass/client-search";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -56,12 +57,20 @@ export function GlobalClientSearch() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
+  const counts = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const device of dataset?.devices ?? []) {
+      totals.set(device.clientId, (totals.get(device.clientId) ?? 0) + 1);
+    }
+    return totals;
+  }, [dataset]);
+
   const results = useMemo(() => {
     if (!dataset) return [];
     const normalized = query.trim().toLowerCase();
     if (!normalized) return [];
     return dataset.clients
-      .filter((client) => `${client.name} ${client.aliases.join(" ")} ${client.primaryContact} ${client.primaryContactEmail} ${client.assignedOwner} ${client.city || ""} ${client.state || ""} ${client.market || ""}`.toLowerCase().includes(normalized))
+      .filter((client) => matchesClient(client, normalized))
       .sort((left, right) => {
         const leftName = left.name.toLowerCase();
         const rightName = right.name.toLowerCase();
@@ -87,7 +96,7 @@ export function GlobalClientSearch() {
         <div className="compass-client-search-results is-modal" role="list">
           {!dataset ? <div className="compass-client-search-empty">Import client data before searching.</div> : query.trim() ? results.length ? results.map((client) => {
             const summary = dataset.summaries.find((item) => item.clientId === client.id);
-            const deviceCount = dataset.devices.filter((device) => device.clientId === client.id).length;
+            const deviceCount = counts.get(client.id) ?? 0;
             return <div className="compass-client-search-result" key={client.id} role="listitem">
               <button className="compass-client-search-open" type="button" onClick={() => { setOpen(false); setQuery(""); setActiveClientId(client.id); }}>
                 <span><strong>{client.name}</strong><small>{client.city || client.primaryContact || "Client record"}{client.state ? ` · ${client.state}` : ""}</small></span>

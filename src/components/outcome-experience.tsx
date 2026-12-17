@@ -43,7 +43,8 @@ import {
   warrantyStatusLabel,
 } from "@/lib/outcomes/client-report-data";
 import { scoreHipaaAssessment } from "@/lib/hipaa/engine";
-import { clientReportScores, scoreLabel, scoreTone } from "@/lib/outcomes/client-report-score";
+import "./workflow-controls.css";
+import { hasHuntressMetrics, clientReportScores, scoreLabel, scoreTone } from "@/lib/outcomes/client-report-score";
 import { clientReportPlanActions, technologyPlanningApproach } from "@/lib/outcomes/client-report-plan";
 import { formatPlanningAppointment, planningConsultantSentence, scheduledPlanningAppointment } from "@/lib/outcomes/planning-appointment";
 import { isNoActionNeeded, planningModeLabel, planningRecommendationMode, planningScheduledLabel, type PlanningRecommendationMode } from "@/lib/outcomes/planning-mode";
@@ -106,7 +107,8 @@ function sectionsFor(project: Project, includeTechnologyBudgetOutlook = false): 
   if (project.type === "client-report" && clientReportAvailable(project)) {
     const hasBdr = inventoryReportDevices(project).some((device) => device.type === "backup-server");
     const backup: PresentationSection[] = hasBdr ? ["backup"] : [];
-    const beginning: PresentationSection[] = ["overview", "security", ...backup, "lifecycle", "details"];
+    const monitoring: PresentationSection[] = hasHuntressMetrics(project) ? ["security"] : [];
+    const beginning: PresentationSection[] = ["overview", ...monitoring, ...backup, "lifecycle", "details"];
     const budget: PresentationSection[] = includeTechnologyBudgetOutlook ? ["budget"] : [];
     const priorities: PresentationSection[] = farTopPriorities(project).length ? ["priorities"] : [];
     const agreement: PresentationSection[] = includedAgreement(project) ? ["agreement"] : [];
@@ -202,7 +204,7 @@ function ClientReportOverview({ project }: { project: Project }) {
   const incidents = factNumber(project, "huntress.incidentsReported");
   const agingSystems = agingSystemsStatus(project);
   const healthPriorities = lifecycle.overdue + lifecycle.dueSoon;
-  const scope = project.hipaa.enabled
+  const scope = scores.security === null ? "Equipment age, infrastructure health, and next-step priorities." : project.hipaa.enabled
     ? "Security, equipment age, protection checkpoints, and next-step priorities."
     : "Security, equipment age, infrastructure health, and next-step priorities.";
   return (
@@ -218,10 +220,10 @@ function ClientReportOverview({ project }: { project: Project }) {
           <span>{scores.provisional ? "Provisional score" : "Overall technology health"}</span>
           <div><strong><AnimatedNumber value={scores.overall} delay={180} duration={1050} /></strong><em>/100</em></div>
           <b>{scoreLabel(scores.overall)}</b>
-          <small>{scores.provisional ? "The technology baseline will update after the security conversation is completed." : "A combined view of protection, equipment health, and the completed security review."}</small>
+          <small>{scores.security === null ? "Based on equipment health and any completed safeguards review." : scores.provisional ? "The technology baseline will update after the security conversation is completed." : "A combined view of protection, equipment health, and the completed security review."}</small>
         </article>
         <div className={`health-score-card-grid ${project.hipaa.enabled ? "" : "without-hipaa"}`}>
-          <HealthStatusCard status={scoreLabel(scores.security)} label="Security protection" detail="Monitoring, response, and reported incidents" className="security" tone={scoreTone(scores.security)} />
+          {scores.security !== null && <HealthStatusCard status={scoreLabel(scores.security)} label="Security protection" detail="Monitoring, response, and reported incidents" className="security" tone={scoreTone(scores.security)} />}
           <HealthStatusCard status={scoreLabel(scores.network)} label="Network & equipment age" detail={`${lifecycle.current} healthy · ${healthPriorities} aging systems · critical systems weighted`} className="network" tone={scoreTone(scores.network)} />
           {project.hipaa.enabled && <HealthStatusCard status={`${hipaa.assessedQuestionCount} reviewed`} label="Security questions" detail={`${hipaa.notYetAssessedCount} questions awaiting follow-up`} className="compliance" tone={scoreTone(hipaa.completionPercentage)} />}
           <AgingSystemsCard detail={agingSystems.detail} tone={agingSystems.tone} />
@@ -231,7 +233,7 @@ function ClientReportOverview({ project }: { project: Project }) {
         <span><strong><AnimatedNumber value={lifecycle.inventoryTotal} delay={410} /></strong> managed assets</span>
         <span className="healthy"><strong><AnimatedNumber value={lifecycle.current} delay={470} /></strong> healthy</span>
         <span className="attention"><strong><AnimatedNumber value={healthPriorities} delay={530} /></strong> health priorities</span>
-        <span className={incidents ? "risk" : "healthy"}><strong><AnimatedNumber value={incidents} delay={590} /></strong> security incidents</span>
+        {scores.security !== null && <span className={incidents ? "risk" : "healthy"}><strong><AnimatedNumber value={incidents} delay={590} /></strong> security incidents</span>}
       </div>
     </div>
   );
@@ -516,7 +518,7 @@ function PlanPresentation({ project, onUpdate }: { project: Project; onUpdate: (
       <span className={lifecycle.overdue ? "risk" : "healthy"}><strong><AnimatedNumber value={lifecycle.overdue} delay={510} /></strong><b>Replace now</b></span>
       {project.hipaa.enabled && <span className={hipaaFollowUps ? "attention" : "healthy"}><div className="planning-context-value"><strong><AnimatedNumber value={hipaa.assessedQuestionCount} delay={580} /></strong><em>/{hipaa.applicableQuestionCount}</em></div><b>Security checks</b></span>}
       <span className={osSupport.attention ? "risk" : "healthy"}><strong><AnimatedNumber value={osSupport.attention} delay={620} /></strong><b>OS concerns</b></span>
-      <span className={securityFollowUps ? "attention" : "healthy"}><strong><AnimatedNumber value={securityFollowUps} delay={650} /></strong><b>Security follow-ups</b></span>
+      {hasHuntressMetrics(project) && <span className={securityFollowUps ? "attention" : "healthy"}><strong><AnimatedNumber value={securityFollowUps} delay={650} /></strong><b>Security follow-ups</b></span>}
     </div>
     {noActionNeeded ? null : projectPackages.length ? <div className="presentation-project-package-grid">{projectPackages.map((item, index) => <article key={item.id} className={`project-package-${item.source === "review-outcome" ? "agreed" : "technical"}`}><div className="project-package-number">{String(index + 1).padStart(2, "0")}</div><div><div className="plan-action-meta"><span>{item.timing}</span><span>{item.quoted ? "Quoted" : "Not quoted"}</span><span>{item.deviceIds.length} device{item.deviceIds.length === 1 ? "" : "s"}</span>{item.locationIds.length > 0 && <span>{item.locationIds.map((id) => locationNameById.get(id)).filter(Boolean).join(" · ")}</span>}</div><h3>{item.title}</h3><p>{item.technicalDrivers.join(" · ") || "Packaged from the current technology findings."}</p><div className="presentation-project-owners"><span><small>Client</small>{item.clientResponsibility}</span><span><small>Advantage</small>{item.advantageResponsibility}</span></div></div></article>)}</div> : <div className="presentation-plan action-plan-grid">{actions.map((item, index) => <article className={`plan-action-${item.tone}`} key={item.id}><b>{String(index + 1).padStart(2, "0")}</b><div><div className="plan-action-meta"><span>{item.timing}</span><span>{item.owner}</span></div><h3>{item.title}</h3><p>{item.detail}</p></div></article>)}</div>}
   </div>;
@@ -555,7 +557,7 @@ function RecapPresentation({ project, onUpdate }: { project: Project; onUpdate: 
         variant="compact"
       /> : noActionNeeded ? null : <aside className={`recap-next-step ${appointment ? "scheduled" : agreedPlan && !noActionNeeded ? "agreed" : hasActionItems ? "" : "healthy"}`}><span className="presentation-kicker">{noActionNeeded ? "Review outcome" : agreedPlan ? "Agreed next step" : appointment ? planningScheduledLabel(project) : hasActionItems ? "Recommended next step" : "Looking ahead"}</span><h3>{noActionNeeded ? "No immediate technology project needed" : agreedPlan ? agreedDecisions ? "Follow the agreed technology roadmap" : "Follow the agreed next step" : appointment ? formatPlanningAppointment(appointment) : healthPriorities ? approach.consultationTitle : hasActionItems ? "Schedule a Technology Consultant session" : "Continue the current review cadence"}</h3><p>{noActionNeeded ? "Keep current monitoring in place, address routine follow-up identified in the report, and revisit technology health at the next scheduled review checkpoint." : agreedPlan ? project.reviewOutcome.agreedNextStep || "Complete the recorded decisions and confirm progress at the next review checkpoint." : appointment ? planningConsultantSentence(project, appointment) : healthPriorities ? approach.consultationCopy : hasActionItems ? "Review the findings together, confirm the open priorities, and agree on practical next steps." : "Keep current monitoring in place and revisit technology health at the next scheduled review."}</p></aside>}
     </div>
-    {isThrRecap ? <RecapVisual project={project} /> : <>    <div className="recap-score-grid"><article><strong><AnimatedNumber value={lifecycle.inventoryTotal} delay={280} /></strong><span>Managed assets</span><small>Full inventory included in the review</small></article><article className="healthy"><strong><AnimatedNumber value={lifecycle.current} delay={350} /></strong><span>Healthy assets</span><small>Systems that can remain in service</small></article><article className={lifecycle.overdue ? "risk" : "healthy"}><strong><AnimatedNumber value={lifecycle.overdue} delay={420} /></strong><span>Replace now</span><small>{lifecycle.overdue ? "Systems at replacement age" : "No systems at replacement age"}</small></article><article className={osSupport.attention ? "risk" : "healthy"}><strong><AnimatedNumber value={osSupport.attention} delay={455} /></strong><span>OS concerns</span><small>{osSupport.endOfSupport ? `${osSupport.endOfSupport} end of support · ${osSupport.planning} planning` : osSupport.planning ? `${osSupport.planning} planning concern${osSupport.planning === 1 ? "" : "s"}` : "Reported systems supported"}</small></article><article className={incidents && securityFollowUps ? "risk" : "healthy"}><strong><AnimatedNumber value={incidents} delay={490} /></strong><span>Security incidents</span><small>{incidents ? incidentResponse.status : "No incidents reported"}</small></article></div>
+    {isThrRecap ? <RecapVisual project={project} /> : <>    <div className="recap-score-grid"><article><strong><AnimatedNumber value={lifecycle.inventoryTotal} delay={280} /></strong><span>Managed assets</span><small>Full inventory included in the review</small></article><article className="healthy"><strong><AnimatedNumber value={lifecycle.current} delay={350} /></strong><span>Healthy assets</span><small>Systems that can remain in service</small></article><article className={lifecycle.overdue ? "risk" : "healthy"}><strong><AnimatedNumber value={lifecycle.overdue} delay={420} /></strong><span>Replace now</span><small>{lifecycle.overdue ? "Systems at replacement age" : "No systems at replacement age"}</small></article><article className={osSupport.attention ? "risk" : "healthy"}><strong><AnimatedNumber value={osSupport.attention} delay={455} /></strong><span>OS concerns</span><small>{osSupport.endOfSupport ? `${osSupport.endOfSupport} end of support · ${osSupport.planning} planning` : osSupport.planning ? `${osSupport.planning} planning concern${osSupport.planning === 1 ? "" : "s"}` : "Reported systems supported"}</small></article>{hasHuntressMetrics(project) && <article className={incidents && securityFollowUps ? "risk" : "healthy"}><strong><AnimatedNumber value={incidents} delay={490} /></strong><span>Security incidents</span><small>{incidents ? incidentResponse.status : "No incidents reported"}</small></article>}</div>
     {project.hipaa.enabled && <div className={`recap-hipaa-status ${incomplete ? "attention" : "healthy"}`}><div><span className="presentation-kicker">Security questions review</span><strong><AnimatedNumber value={hipaa.assessedQuestionCount} delay={520} />/{hipaa.applicableQuestionCount}</strong></div><p>{incomplete ? `${hipaa.notYetAssessedCount} question${hipaa.notYetAssessedCount === 1 ? " remains" : "s remain"} skipped or unanswered and should be revisited during the follow-up process.` : `All applicable security checkpoints have recorded answers. This is not a compliance certification.`}</p></div>}
     </>}
     {!noActionNeeded && !isThrRecap && <div className="recap-roadmap">{agreedPlan ? <>{agreedActions.slice(0, 3).map((item, index) => <article key={item.id}><b>{String(index + 1).padStart(2, "0")}</b><div><span>{item.title}</span>{item.detail && <p>{item.detail}</p>}</div></article>)}</> : healthPriorities && approach.mode === "purchase-planning" ? <><article><b>01</b><div><span>Plan the purchase</span><p>Keep the identified computer replacements in the technology budget and timeline.</p></div></article><article><b>02</b><div><span>Let us help confirm the fit</span><p>Advantage can help with business-class equipment and software requirements whenever you are ready.</p></div></article><article><b>03</b><div><span>Coordinate when ready</span><p>Choose a comfortable purchase and installation timeline without pressure.</p></div></article></> : healthPriorities && approach.mode === "hourly-service" ? <><article><b>01</b><div><span>Complete the onsite work</span><p>Use the hourly service visit for the work discussed during the review.</p></div></article><article><b>02</b><div><span>Confirm scheduling</span><p>Our team will coordinate the service date and time.</p></div></article><article><b>03</b><div><span>Verify completion</span><p>Confirm the agreed work is complete and document any follow-up.</p></div></article></> : healthPriorities && approach.mode === "onsite-project" ? <><article><b>01</b><div><span>Review onsite</span><p>Review the server, backup, applications, computers, and connected equipment.</p></div></article><article><b>02</b><div><span>Confirm the complete scope</span><p>Include every item that needs replacement, while keeping budget and timing flexible.</p></div></article><article><b>03</b><div><span>Build the project plan</span><p>Prepare the estimate, installation plan, responsibilities, and timing.</p></div></article></> : healthPriorities ? <><article><b>01</b><div><span>Review remotely</span><p>Confirm the affected computer or computers with your Technology Consultant.</p></div></article><article><b>02</b><div><span>Prepare the estimate</span><p>Validate equipment requirements and replacement options.</p></div></article><article><b>03</b><div><span>Choose timing</span><p>Agree on the practical replacement date and next review checkpoint.</p></div></article></> : hasActionItems ? <><article><b>01</b><div><span>Review together</span><p>Walk through the report and answer remaining questions.</p></div></article><article><b>02</b><div><span>Confirm owners</span><p>Validate the open findings and responsible parties.</p></div></article><article><b>03</b><div><span>Agree on actions</span><p>Set timing and the next follow-up checkpoint.</p></div></article></> : <><article><b>01</b><div><span>Maintain the baseline</span><p>Keep healthy systems protected and within the normal age-planning range.</p></div></article><article><b>02</b><div><span>Continue monitoring</span><p>Watch for meaningful security, capacity, or support changes.</p></div></article><article><b>03</b><div><span>Schedule the next review</span><p>Revisit the environment during the annual technology review.</p></div></article></>}</div>}
@@ -690,17 +692,17 @@ function ClientReportPreview({ project, editing, updatePresentation }: { project
     <div className="report-main-cards">
       <article className="report-summary-card">
         <div className="report-summary-copy">
-          <span className="report-card-kicker">{project.hipaa.enabled ? "Technology & security review" : "Technology & security review"}</span>
+          <span className="report-card-kicker">{hasHuntressMetrics(project) || project.hipaa.enabled ? "Technology & security review" : "Technology review"}</span>
           {editing ? <input value={project.presentation.title} onChange={(event: ChangeEvent<HTMLInputElement>) => updatePresentation("title", event.target.value)} aria-label="Presentation title" /> : <h2>{project.presentation.title}</h2>}
           {editing ? <textarea rows={5} value={project.presentation.executiveSummary} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => updatePresentation("executiveSummary", event.target.value)} aria-label="Executive summary" /> : <p>{project.presentation.executiveSummary}</p>}
           <small className="report-prepared-date">{preparedDate(project)}</small>
         </div>
-        <div className="report-security-stack" aria-label="Security protection summary">
+        {hasHuntressMetrics(project) && <div className="report-security-stack" aria-label="Security protection summary">
           <div><strong>{formatMetric(events)}</strong><span>Events analyzed</span></div>
           <div><strong>{canaries}</strong><span>Ransomware canaries</span></div>
           {hasSecurityInsights(project) ? <div><strong>{factNumber(project, "huntress.filteredActivity")}</strong><span>Filtered for review</span></div> : <div><strong>{malware}</strong><span>Malware files blocked</span></div>}
           <div><strong>{incidents}</strong><span>Incidents reported</span></div>
-        </div>
+        </div>}
       </article>
       <article className="report-plan-card">
         <span className="section-kicker">{noActionNeeded ? "Technology status" : agreedPlan ? agreedDecisions ? "Agreed plan" : "Agreed next step" : "Recommended plan"}</span>
@@ -847,35 +849,46 @@ export function OutcomeExperience({
   </>;
 
   return <>
-    {proposalProject && <ProposalPricingEditor project={project} onUpdate={onUpdate} />}
+    {proposalProject && <details className="workflow-options" open>
+      <summary>Proposal scope and pricing</summary>
+      <ProposalPricingEditor project={project} onUpdate={onUpdate} />
+    </details>}
 
     {richClientReport ? <>
       <section className="report-workspace-toolbar" aria-label="Report controls">
-        <div className="report-workspace-primary-actions">
+        <div className="workflow-actions">
+          <button className="button secondary compact" type="button" onClick={onOpenSources}>
+            Sources ({attachedSources}) · {reprocessingSources ? "Refreshing…" : hasHuntressMetrics(project) ? "Monitoring included" : "Monitoring omitted"}
+          </button>
+          <button className="button secondary compact" type="button" onClick={onOpenHipaa}>
+            Security questions · {project.hipaa.enabled ? hipaaScore.notYetAssessedCount ? `${hipaaScore.notYetAssessedCount} remaining` : "Complete" : "Off"}
+          </button>
+          <button className="button secondary report-tailor-button" type="button" onClick={() => setTailorOpen(true)}>
+            Finalize review · {planningModeLabel(project)}
+          </button>
+          <button className="button secondary report-present-button" type="button" disabled={Boolean(reportReconciliation && !reportReconciliation.passed)} title={reportReconciliation && !reportReconciliation.passed ? "Resolve the inventory mismatch before presenting." : "Present report"} onClick={() => setPresenting(true)}>Present</button>
+          <button className="button primary report-download-button" type="button" disabled={pdfBusy || Boolean(reportReconciliation && !reportReconciliation.passed)} title={reportReconciliation && !reportReconciliation.passed ? "Resolve the inventory mismatch before downloading." : "Download finished PDF"} onClick={downloadFinishedPdf}>{pdfBusy ? "Preparing PDF…" : "Download PDF"} <ArrowIcon /></button>
+        </div>
+        <details className="workflow-options">
+          <summary>Report sections and pricing</summary>
+          <div className="workflow-actions">
           <TechnologyBudgetOutlookToggle checked={includeTechnologyBudgetOutlook} onChange={setIncludeTechnologyBudgetOutlook} />
           {retirementControls}
           <label className="agreement-toolbar-toggle"><input type="checkbox" checked={Boolean(includedAgreement(project))} onChange={(event) => toggleAgreement(event.target.checked)}/><span>Include agreement breakdown</span></label>
           <button className="button secondary compact agreement-edit-button" type="button" onClick={() => setAgreementEditOpen(true)}>Edit services &amp; pricing</button>
-          <button className="button secondary report-present-button" type="button" disabled={Boolean(reportReconciliation && !reportReconciliation.passed)} title={reportReconciliation && !reportReconciliation.passed ? "Resolve the inventory mismatch before presenting." : "Present report"} onClick={() => setPresenting(true)}>Present</button>
-          <button className="button primary report-download-button" type="button" disabled={pdfBusy || Boolean(reportReconciliation && !reportReconciliation.passed)} title={reportReconciliation && !reportReconciliation.passed ? "Resolve the inventory mismatch before downloading." : "Download finished PDF"} onClick={downloadFinishedPdf}>{pdfBusy ? "Preparing PDF…" : "Download PDF"} <ArrowIcon /></button>
-        </div>
-        <div className="report-status-strip">
-          <button className="report-status-item sources" type="button" onClick={onOpenSources}><span className="report-status-icon"><CheckIcon /></span><span><strong>Sources {attachedSources}</strong><small>{reprocessingSources ? "Refreshing…" : "Up to date"}</small></span></button>
-          <button className="report-status-item next-step" type="button" onClick={() => setTailorOpen(true)}><span className="report-status-icon">↗</span><span><strong>Next step</strong><small>{planningModeLabel(project)}</small></span><span className="report-status-chevron">›</span></button>
-          <button className={`report-status-item hipaa ${project.hipaa.enabled ? "enabled" : "disabled"}`} type="button" onClick={onOpenHipaa}><span className="report-hipaa-ring" style={{ "--hipaa-score": `${project.hipaa.enabled ? hipaaScore.completionPercentage : 0}%` } as CSSProperties}><b>{project.hipaa.enabled ? `${hipaaScore.assessedQuestionCount}/${hipaaScore.applicableQuestionCount}` : "Off"}</b></span><span><strong>Security questions</strong><small>{project.hipaa.enabled ? hipaaScore.notYetAssessedCount ? `${hipaaScore.notYetAssessedCount} remaining` : "Complete" : "Not included"}</small></span><span className="report-status-chevron">›</span></button>
-          <button className="button secondary report-tailor-button" type="button" onClick={() => setTailorOpen(true)}>Finalize review</button>
-          <details className="report-more-menu">
-            <summary>More <span>⌄</span></summary>
-            <div>
-              <button type="button" disabled={preMeetingPdfBusy} onClick={downloadPreMeeting}>{preMeetingPdfBusy ? "Preparing…" : preMeetingHipaa ? "Pre-meeting packet" : "Pre-meeting overview"}</button>
-              <button type="button" onClick={draftPreMeetingEmail}>Draft pre-meeting email</button>
-              <button type="button" onClick={() => setInventoryEditOpen(true)}>Edit hardware inventory</button>
-              <button type="button" onClick={() => downloadInventoryDiagnostics(project)}>Inventory diagnostics</button>
-              <button type="button" disabled={!canReprocessSources || reprocessingSources} onClick={onReprocessSources}>{reprocessingSources ? "Refreshing sources…" : "Refresh source data"}</button>
-              <button className="danger" type="button" onClick={() => void onDelete()}>Delete workspace</button>
-            </div>
-          </details>
-        </div>
+          </div>
+        </details>
+        <details className="workflow-options">
+          <summary>Meeting prep and workspace tools</summary>
+          <div className="workflow-actions">
+              <button className="button secondary compact" type="button" disabled={preMeetingPdfBusy} onClick={downloadPreMeeting}>{preMeetingPdfBusy ? "Preparing…" : preMeetingHipaa ? "Pre-meeting packet" : "Pre-meeting overview"}</button>
+              <button className="button secondary compact" type="button" onClick={draftPreMeetingEmail}>Draft pre-meeting email</button>
+              <button className="button secondary compact" type="button" onClick={() => setInventoryEditOpen(true)}>Edit hardware inventory</button>
+              <button className="button secondary compact" type="button" onClick={() => downloadInventoryDiagnostics(project)}>Inventory diagnostics</button>
+              <button className="button secondary compact" type="button" disabled={!canReprocessSources || reprocessingSources} onClick={onReprocessSources}>{reprocessingSources ? "Refreshing sources…" : "Refresh source data"}</button>
+              <button className="button secondary compact danger" type="button" onClick={() => void onDelete()}>Delete workspace</button>
+          </div>
+        </details>
         {emailDrafted && <div className="report-inline-confirmation"><CheckIcon /> Email draft opened.</div>}
       </section>
 
@@ -890,7 +903,7 @@ export function OutcomeExperience({
         {retirementControls}
         <div className="generator-command-group"><span>1 · Data</span><div><button className="button secondary compact" type="button" onClick={onOpenSources}>Sources & attachments</button><button className="button secondary compact" type="button" disabled={!canReprocessSources || reprocessingSources} onClick={onReprocessSources}><SparkIcon />{reprocessingSources ? "Refreshing…" : "Refresh source data"}</button></div></div>
         <div className="generator-command-group planning-mode-group"><span>2 · Planned next step</span><div className="planning-mode-toggle" role="group" aria-label="Recommended planning format"><button type="button" className={planningMode === "onsite-review" ? "active" : ""} aria-pressed={planningMode === "onsite-review"} onClick={() => onSetPlanningMode("onsite-review")}>Onsite review</button><button type="button" className={planningMode === "remote-consultation" ? "active" : ""} aria-pressed={planningMode === "remote-consultation"} onClick={() => onSetPlanningMode("remote-consultation")}>Remote consultation</button><button type="button" className={planningMode === "hourly-onsite-service" ? "active" : ""} aria-pressed={planningMode === "hourly-onsite-service"} onClick={() => onSetPlanningMode("hourly-onsite-service")}>Hourly onsite</button><button type="button" className={planningMode === "no-action-needed" ? "active" : ""} aria-pressed={planningMode === "no-action-needed"} onClick={() => onSetPlanningMode("no-action-needed")}>No immediate project</button></div></div>
-        <div className="generator-command-group generator-output-group"><span>3 · Review & deliver</span><div><button className="button secondary compact" type="button" onClick={() => setEditing((value) => !value)}>{editing ? "Done editing" : "Edit summary"}</button><button className="button secondary compact" type="button" disabled={preMeetingPdfBusy} onClick={downloadPreMeeting}>{preMeetingPdfBusy ? "Preparing…" : preMeetingHipaa ? "Download pre-meeting packet" : "Download pre-meeting overview"}</button><button className="button secondary compact" type="button" onClick={draftPreMeetingEmail}>Draft pre-meeting email</button><button className="button secondary compact" type="button" onClick={() => setPresenting(true)}>Present package</button><button className="button primary compact" type="button" disabled={pdfBusy} onClick={downloadFinishedPdf}>{pdfBusy ? "Preparing PDF…" : "Download PDF"} <ArrowIcon /></button></div><small className="generator-command-guidance">{project.hipaa.enabled ? "The pre-meeting packet includes only unanswered client-facing questions." : "HIPAA questions are omitted while the HIPAA review is off."}</small>{emailDrafted && <small className="generator-command-status"><CheckIcon /> Email draft opened.</small>}</div>
+        <div className="generator-command-group generator-output-group"><span>3 · Finalize & deliver</span><div><button className="button secondary compact" type="button" onClick={() => setEditing((value) => !value)}>{editing ? "Done editing" : "Edit summary"}</button><button className="button secondary compact" type="button" onClick={() => setPresenting(true)}>Present package</button><button className="button primary compact" type="button" disabled={pdfBusy} onClick={downloadFinishedPdf}>{pdfBusy ? "Preparing PDF…" : "Download PDF"} <ArrowIcon /></button></div><details className="workflow-options"><summary>Meeting prep</summary><div className="workflow-actions"><button className="button secondary compact" type="button" disabled={preMeetingPdfBusy} onClick={downloadPreMeeting}>{preMeetingPdfBusy ? "Preparing…" : preMeetingHipaa ? "Download pre-meeting packet" : "Download pre-meeting overview"}</button><button className="button secondary compact" type="button" onClick={draftPreMeetingEmail}>Draft pre-meeting email</button></div><small className="generator-command-guidance">{project.hipaa.enabled ? "The pre-meeting packet includes only unanswered client-facing questions." : "HIPAA questions are omitted while the HIPAA review is off."}</small></details>{emailDrafted && <small className="generator-command-status"><CheckIcon /> Email draft opened.</small>}</div>
       </section>
       <section className="workspace-card outcome-card" id="client-experience"><div className="outcome-card-header"><div><span className="section-kicker"><SparkIcon /> Finished package</span><h2>The package is assembled and ready to present.</h2><p>Use the controls above to review, present, and deliver the finished proposal.</p></div></div>{project.hipaa.enabled && <div className={`pdf-handoff-status ${outstandingHipaa ? "open" : "complete"}`}><CheckIcon /><span><strong>{outstandingHipaa ? `${outstandingHipaa} HIPAA question${outstandingHipaa === 1 ? "" : "s"} will be included for the client to complete.` : "The HIPAA review is complete."}</strong><small>{outstandingHipaa ? "The finished PDF includes fillable questions and return instructions." : "No HIPAA follow-up pages will be added to the client PDF."}</small></span></div>}<div className="outcome-preview"><div className="outcome-preview-hero"><span>{proposalProject ? `Prepared for ${project.client.name}` : `${presentationType(project)} · ${project.client.name}`}</span>{proposalProject ? <h3>Advantage 360</h3> : editing ? <input value={project.presentation.title} onChange={(event: ChangeEvent<HTMLInputElement>) => updatePresentation("title", event.target.value)} aria-label="Presentation title" /> : <h3>{project.presentation.title}</h3>}{proposalProject ? <p>{project.presentation.executiveSummary || `We reviewed the technology supporting your ${organizationTerm(project)} using the RFT as the primary technical assessment.`}</p> : editing ? <textarea rows={5} value={project.presentation.executiveSummary} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => updatePresentation("executiveSummary", event.target.value)} aria-label="Executive summary" /> : <p>{project.presentation.executiveSummary}</p>}</div><div className="outcome-preview-metrics">{proposalAssessment ? <><div><strong>{proposalLifecycle.total}</strong><span>Assets reviewed</span></div><div className="priority"><strong>{proposalLifecycle.overdue + proposalLifecycle.dueSoon}</strong><span>Age priorities</span></div><div className="attention"><strong>{proposalOs.attention + proposalStorage.attention}</strong><span>OS & storage concerns</span></div></> : <><div className="priority"><strong>{severityCount(project.findings, "priority")}</strong><span>{proposalProject ? "Needs attention now" : "priority"}</span></div><div className="attention"><strong>{severityCount(project.findings, "attention")}</strong><span>{proposalProject ? "Plan for" : "attention"}</span></div><div className="healthy"><strong>{severityCount(project.findings, "healthy")}</strong><span>{proposalProject ? "In good shape" : "healthy"}</span></div></>}</div><div className="outcome-preview-findings">{topFindings.map((item) => <article className={item.severity} key={item.id}><span>{categoryLabel(item.category)}</span><h4>{item.title}</h4><p>{item.clientSummary}</p></article>)}</div><div className="outcome-preview-plan"><span className="section-kicker">Recommended plan</span>{project.recommendations.slice(0, 4).map((item) => <div key={item.id}><CheckIcon /><span><strong>{item.title}</strong><small>{item.clientValue}</small></span></div>)}</div>{proposalProject && <ProposalInvestmentPreview project={project} />}</div></section>
     </>}

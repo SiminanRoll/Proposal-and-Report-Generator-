@@ -1,0 +1,29 @@
+.workflow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+}
+.workflow-actions .button {
+  white-space: normal;
+  height: auto;
+  min-height: 40px;
+}
+.workflow-options {
+  width: 100%;
+  min-width: 0;
+  border-top: 1px solid #dce5ef;
+  margin-top: .65rem;
+}
+.workflow-options > summary {
+  padding: .8rem 0;
+  cursor: pointer;
+  color: #254a73;
+  font-weight: 600;
+}
+.workflow-options[open] {
+  padding-bottom: .6rem;
+}
+@media (max-width: 640px) {
+  .workflow-actions > * { flex: 1 1 100%; }
+}

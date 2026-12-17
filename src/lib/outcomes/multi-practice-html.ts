@@ -83,7 +83,7 @@ export function multiPracticePages(data: MultiPracticeData): string[] {
         + statistic("Investigations", p.securityInvestigationsReported ? p.securityInvestigations : "Not reported") + statistic("Incidents reported", p.securityIncidentsReported ? p.securityIncidents : "Not reported") + '</div>'
         + '<p class="fine">Numbers are from this practice’s available security source. Reporting periods may differ between practices. Reported incidents are not a statement that all threats are absent.</p>'
       : box("Source unavailable", "Security reporting not assessed", "Add and validate this practice’s security report before making a cross-practice security comparison."));
-  security.forEach((body, i) => pages.push(page("Security", "Protection and reported activity",
+  if (data.practices.some((p) => p.securityEvidence)) security.forEach((body, i) => pages.push(page("Security", "Protection and reported activity",
     "Security evidence stays attached to its own practice. Do not combine event totals from potentially different reporting periods.", body, mark + " · " + (i + 1) + "/" + security.length)));
 
   const backup = pairing(data.practices, (p) =>
