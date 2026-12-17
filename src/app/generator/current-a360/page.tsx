@@ -117,7 +117,7 @@ export default function CurrentA360() {
     setBusy(true);
     try {
       const { agreementPdf } = await import("@/lib/current-a360-pdf");
-      const pdf = agreementPdf({ client, lines });
+      const pdf = agreementPdf({ client, lines }, present);
       if (present) setData(new Uint8Array(pdf.output("arraybuffer")));
       else pdf.save(client.replace(/[^a-z0-9-]+/gi, "-") + "-Advantage-360.pdf");
     } catch (e) { setMessage(e instanceof Error ? e.message : "Could not generate the report."); }

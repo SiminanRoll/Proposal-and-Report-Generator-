@@ -445,6 +445,20 @@ async function verify() {
     await page.getByLabel(/I verified the client/).check();
     const plan = await download(page, button("Download PDF"), "agreement.pdf");
     assert.equal(plan.toString("ascii",0,5), "%PDF-");
+    const renderer = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const agreement = await renderer.getDocument({data:new Uint8Array(plan),isEvalSupported:false}).promise;
+    assert.equal(agreement.numPages,3);
+    for (let n=1;n<=agreement.numPages;n++) {
+      const sheet = await agreement.getPage(n);
+      assert.deepEqual(sheet.view,[0,0,612,792]);
+      const copy = (await sheet.getTextContent()).items.map(item=>item.str).join(" ");
+      assert.doesNotMatch(copy,/four s|\b0[1-4]\b/i);
+      assert.ok((await sheet.getOperatorList()).fnArray.filter(op=>op===renderer.OPS.paintImageXObject).length >= 2);
+      if (n===1) for (const word of ["Simple","Stable","Secure","Supported"]) assert.ok(copy.includes(word));
+      if (n===3) assert.ok(copy.includes("$425.00") && !copy.includes("$50.00"));
+    }
+    await agreement.destroy();
+    console.log("Verified portrait agreement, embedded THR brand, unnumbered headings and extended pricing.");
     await button("Present").click();
     await page.getByLabel("Slide 1").waitFor();
     await page.waitForFunction(() => document.querySelector("canvas")?.getContext("2d").getImageData(2,2,1,1).data[3] > 0);
