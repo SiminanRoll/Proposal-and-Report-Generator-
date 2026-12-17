@@ -1,5 +1,7 @@
 # Unreleased
 
+- Add Current Client Advantage 360 with local screenshot reading, editable agreement lines and an extended-price-only presentation and PDF.
+
 - Search Compass and saved reviews or add one to five locations manually. Attach and restore inventory independently per location, with review-local evidence for the presentation and PDF.
 
 - Fix contact field sizing, simplify review setup and show recent workspaces for the current category below each creation form.

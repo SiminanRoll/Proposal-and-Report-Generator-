@@ -431,6 +431,28 @@ async function verify() {
     assert.equal(await page.evaluate(key => localStorage.getItem(key), storageKey), originalStore);
     assert.deepEqual(errors, []);
     console.log("Verified five-site Compass selection, isolated override and unchanged original saved review.");
+    await page.goto(origin + "/generator/current-a360/");
+    await page.getByLabel("Client name", {exact:true}).fill("Example Practice");
+    const snip = await browser.newPage({viewport:{width:950,height:230}});
+    await snip.setContent('<body style="font:20px Arial;line-height:36px">Advantage 360 - Example Practice<br>Additions 3<br>A360-site 1.00 Managed site $125.00<br>A360-ws 8.00 Workstation management $50.00<br>A360-serverdiscount 1.00 Server discount -$100.00</body>');
+    const png = await snip.screenshot();
+    await snip.close();
+    await page.locator('input[type=file]').last().setInputFiles({name:"table.png",mimeType:"image/png",buffer:png});
+    await page.getByText(/Read \d+ lines|No matching rows|Unable to read the image/).waitFor({timeout:45000});
+    console.log("Synthetic agreement", await page.locator(".current-plan").innerText(), await page.locator(".cp-line input").evaluateAll(items => items.map(i=>i.value)));
+    await page.getByText(/Monthly total \$425.00/).waitFor();
+    assert.equal(await button("Present").isDisabled(), true);
+    await page.getByLabel(/I verified the client/).check();
+    const plan = await download(page, button("Download PDF"), "agreement.pdf");
+    assert.equal(plan.toString("ascii",0,5), "%PDF-");
+    await button("Present").click();
+    await page.getByLabel("Slide 1").waitFor();
+    await page.waitForFunction(() => document.querySelector("canvas")?.getContext("2d").getImageData(2,2,1,1).data[3] > 0);
+    await button("Next").click();
+    await page.getByLabel("Slide 2").waitFor();
+    await button("Close").click();
+    assert.deepEqual(errors, []);
+    console.log("Verified local agreement OCR, quantity multiplication, credit, verification, PDF and slides.");
     console.log("Verified standalone, reopened worksheet, mobile width, optional THR navigation, PDF preview, and all three PDF downloads.");
   } catch (error) {
     await page.screenshot({ path: path.join(output, "failure.png") });

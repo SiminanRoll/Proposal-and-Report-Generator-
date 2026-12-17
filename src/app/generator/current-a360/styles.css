@@ -1,0 +1,26 @@
+.current-plan { width:min(1100px,94%); margin:30px auto 80px; color:#102e4b }
+.current-plan h1 { font-size:clamp(24px,3vw,36px); letter-spacing:-.035em }
+.current-plan fieldset { min-width:0; border:1px solid #d9e2ef; background:white; padding:clamp(14px,3vw,28px); border-radius:20px }
+.current-plan p { color:#49647d; line-height:1.5; font-size:14px }
+.current-plan [role=status]:not(:empty) { background:#eaf7fa; padding:12px; border-radius:10px; color:#144f62 }
+.current-plan summary { cursor:pointer; color:#125ba3 }
+.current-plan img { display:block; max-width:100%; margin:12px auto }
+.current-plan label { display:grid; gap:6px; font-weight:650; font-size:13px; min-width:0 }
+.current-plan input:not([type=checkbox]),.current-plan textarea { width:100%; min-width:0; padding:11px; border-radius:9px; border:1px solid #bdccde; color:#14385d; font:400 15px/1.35 system-ui }
+.current-plan .cp-line { display:grid; grid-template-columns:1fr 1.65fr 70px 150px auto; align-items:start; gap:10px; border-bottom:1px solid #deebf6; padding:14px 0 }
+.current-plan .cp-line button { margin-top:21px }
+.current-plan .cp-head,.current-plan .cp-verify,.current-deck div { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:14px 0 }
+.cp-head b,.cp-head button:first-child { margin-right:auto }
+.cp-head b,.cp-head strong { font-size:19px }
+.current-plan .cp-verify { flex-wrap:nowrap; padding:14px; background:#f4f8fc; border-radius:10px }
+.current-plan input[type=checkbox] { width:18px; height:18px; flex:none; min-height:18px }
+.current-plan button,.current-deck button { cursor:pointer; border:1px solid #c0d7eb; background:#f4faff; color:#125387; padding:12px 16px; border-radius:10px; font-weight:700 }
+.current-plan button:hover,.current-deck button:hover,.current-plan .cp-primary { background:#155cc3; color:white }
+.current-plan button:disabled,.current-deck button:disabled { opacity:.5; cursor:default }
+.current-deck { position:fixed; inset:0; background:#071d35; color:white; display:flex; align-items:center; justify-content:center; flex-direction:column; z-index:99999 }
+.current-deck canvas { width:min(100vw,calc((100dvh - 85px)*1.77778)); height:auto }
+@media(max-width:850px) {
+  .current-plan .cp-line { grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) }
+  .current-plan .cp-line label:nth-child(-n+2) { grid-column:1/-1 }
+  .current-plan .cp-line button { margin:0 }
+}
