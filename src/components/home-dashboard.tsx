@@ -30,7 +30,9 @@ const cards = Object.fromEntries(projectCards.map(({ type, ...card }) => [type, 
 
 const generatorGroups = [
   { id: "clients", title: "Clients", cards: [
-    cards["client-report"], cards["ownership-handoff"],
+    cards["client-report"],
+    { title: "Current Client Advantage 360", detail: "Explain coverage and monthly charges", href: "/generator/current-a360/", icon: <A360ServiceIcon service="support" /> },
+    cards["ownership-handoff"],
     { title: "Multi-Practice Technology Review", detail: "Review 1–5 locations with individual inventories", href: "/generator/combined/", icon: <MultiPracticeIcon /> },
     cards["server-retirement"],
   ] },
