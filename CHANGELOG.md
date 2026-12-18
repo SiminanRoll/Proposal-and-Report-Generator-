@@ -1,5 +1,7 @@
 # Unreleased
 
+- Present Current Client Advantage 360 with the Technology Health Review cover, interactive navigation, recovery section and itemized agreement. Keep the portrait PDF available in the presentation.
+
 - Highlight standby server recovery and the recovery target for current Advantage 360 agreements with a BDR device.
 
 - Use Technology Health Review branding for Current Client Advantage 360, with portrait downloads, widescreen slides and unnumbered service headings.

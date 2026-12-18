@@ -14,13 +14,39 @@
 .cp-head b,.cp-head strong { font-size:19px }
 .current-plan .cp-verify { flex-wrap:nowrap; padding:14px; background:#f4f8fc; border-radius:10px }
 .current-plan input[type=checkbox] { width:18px; height:18px; flex:none; min-height:18px }
-.current-plan button,.current-deck button { cursor:pointer; border:1px solid #c0d7eb; background:#f4faff; color:#125387; padding:12px 16px; border-radius:10px; font-weight:700 }
-.current-plan button:hover,.current-deck button:hover,.current-plan .cp-primary { background:#155cc3; color:white }
-.current-plan button:disabled,.current-deck button:disabled { opacity:.5; cursor:default }
-.current-deck { position:fixed; inset:0; background:#071d35; color:white; display:flex; align-items:center; justify-content:center; flex-direction:column; z-index:99999 }
-.current-deck canvas { width:min(100vw,calc((100dvh - 85px)*1.77778)); height:auto }
+.current-plan button { cursor:pointer; border:1px solid #c0d7eb; background:#f4faff; color:#125387; padding:12px 16px; border-radius:10px; font-weight:700 }
+.current-plan button:hover,.current-plan .cp-primary { background:#155cc3; color:white }
+.current-plan button:disabled { opacity:.5; cursor:default }
+
+
 @media(max-width:850px) {
   .current-plan .cp-line { grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) }
   .current-plan .cp-line label:nth-child(-n+2) { grid-column:1/-1 }
   .current-plan .cp-line button { margin:0 }
+}
+
+.current-a360 .presentation-health-cover { min-height:min(600px,65dvh); grid-template-rows:1fr }
+.current-a360 .overall-health-score { container-type:inline-size; min-width:0 }
+.current-a360 .overall-health-score strong { font-size:clamp(24px,21cqi,56px); overflow-wrap:anywhere }
+.current-a360 .health-score-card.status-only strong { font-size:clamp(21px,2vw,31px) }
+.current-a360 .health-score-card small { font-size:14px }
+.current-a360 .plan-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }
+.current-a360 .services-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.current-a360 .plan-grid strong { font-size:clamp(20px,1.7vw,28px) }
+.current-a360 .plan-grid p,.current-a360 .agreement-presentation-summary p,.current-a360 .plan-note { font-size:clamp(15px,1.12vw,19px); line-height:1.5; color:#bfd6ed }
+.current-a360 .presentation-stage-recovery .agreement-presentation-body { grid-template-columns:1.3fr 1fr }
+.current-a360 .presentation-stage-recovery article p { font-size:clamp(19px,1.6vw,28px); color:#e5f1ff }
+.current-a360 .presentation-stage-recovery article,.current-a360 .presentation-stage-recovery aside { padding:clamp(20px,2.5vw,42px) }
+.current-a360 .agreement-presentation-summary strong { color:#69dfc4; font-size:clamp(28px,3.2vw,50px); overflow-wrap:anywhere }
+.current-a360 .agreement-presentation-service-meta b { font-size:16px }
+.current-a360 .presentation-stage { overflow-wrap:anywhere }
+@media(max-width:1000px) {
+  .current-a360 .services-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .current-a360 .presentation-stage-recovery .agreement-presentation-body { grid-template-columns:1fr }
+}
+@media(max-width:700px) {
+  .current-a360 .plan-grid,.current-a360 .agreement-presentation-services,.current-a360 .health-cover-main { grid-template-columns:minmax(0,1fr) }
+  .current-a360 .overall-health-score { min-height:145px }
+  .current-a360 .health-cover-intro h1 { font-size:clamp(40px,13vw,64px) }
+  .current-a360 .presentation-topbar nav { display:flex; min-width:0; overflow-x:auto }
 }
