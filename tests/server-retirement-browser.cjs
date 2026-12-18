@@ -461,10 +461,20 @@ async function verify() {
     await agreement.destroy();
     console.log("Verified portrait agreement, embedded THR brand, unnumbered headings and extended pricing.");
     await button("Present").click();
-    await page.getByLabel("Slide 1").waitFor();
-    await page.waitForFunction(() => document.querySelector("canvas")?.getContext("2d").getImageData(2,2,1,1).data[3] > 0);
+    const currentDeck = page.locator(".current-a360");
+    await currentDeck.locator(".presentation-health-cover").waitFor();
+    assert.equal(await currentDeck.locator("canvas").count(),0);
+    assert.equal(await button("Recovery").count(),0);
     await button("Next").click();
-    await page.getByLabel("Slide 2").waitFor();
+    await currentDeck.getByText("Simple",{exact:true}).waitFor();
+    await button("Agreement").click();
+    assert.equal(await currentDeck.locator(".agreement-presentation-service").count(),3);
+    assert.match(await currentDeck.innerText(),/\$425\.00/);
+    assert.doesNotMatch(await currentDeck.innerText(),/\$50\.00/);
+    await page.keyboard.press("ArrowLeft");
+    await currentDeck.getByText("How we support your team").waitFor();
+    const inDeck = await download(page, button("Download PDF"), "in-deck.pdf");
+    assert.equal(inDeck.toString("ascii",0,5), "%PDF-");
     await button("Close").click();
     assert.deepEqual(errors, []);
     await button("+ Add line").click();
@@ -480,6 +490,16 @@ async function verify() {
     assert.match(guide,/30 minutes/);
     assert.match(guide,/less than an hour/);
     await protectedPdf.destroy();
+    await button("Present").click();
+    await button("Recovery").click();
+    await currentDeck.getByText(/30 minutes/).waitFor();
+    await page.setViewportSize({width:390,height:844});
+    for(const section of ["Overview","Your plan","Services","Recovery","Agreement"]) {
+      await button(section).click();
+      assert.ok(await currentDeck.locator(".presentation-stage").evaluate(el=>el.scrollWidth<=el.clientWidth+2),section);
+    }
+    await page.keyboard.press("Escape");
+    await button("Present").waitFor();
     console.log("Verified conditional BDR standby and recovery target.");
     console.log("Verified local agreement OCR, quantity multiplication, credit, verification, PDF and slides.");
     console.log("Verified standalone, reopened worksheet, mobile width, optional THR navigation, PDF preview, and all three PDF downloads.");

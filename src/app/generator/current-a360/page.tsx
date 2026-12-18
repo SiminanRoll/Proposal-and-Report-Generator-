@@ -1,5 +1,6 @@
 "use client";
 
+import { CurrentA360Presentation } from "@/components/current-a360-presentation";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -14,50 +15,6 @@ function saved(): Saved[] {
   return items;
 }
 
-function Slides({ data, close }: { data: Uint8Array; close: () => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const [page, setPage] = useState(1);
-  const [count, setCount] = useState(1);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let cancelled = false;
-    let dispose = () => {};
-    async function draw() {
-      const pdf = await import("pdfjs-dist/legacy/build/pdf.mjs");
-      if (cancelled) return;
-      pdf.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-      const task = pdf.getDocument({ data: data.slice(), isEvalSupported: false });
-      dispose = () => { void task.destroy(); };
-      const document = await task.promise;
-      if (cancelled) return;
-      setCount(document.numPages);
-      const current = await document.getPage(page);
-      if (cancelled || !canvas.current) return;
-      const viewport = current.getViewport({ scale: 2 });
-      const bitmap = window.document.createElement("canvas");
-      bitmap.width = viewport.width;
-      bitmap.height = viewport.height;
-      await current.render({ canvasContext: bitmap.getContext("2d")!, viewport }).promise;
-      if (!cancelled && canvas.current) canvas.current.getContext("2d")!.drawImage(bitmap, 0, 0);
-    }
-    void draw().catch(() => { if (!cancelled) setError("Slide unavailable. Download the PDF to view it."); });
-    return () => { cancelled = true; dispose(); };
-  }, [page, data]);
-  useEffect(() => {
-    function navigate(event: KeyboardEvent) {
-      if (event.key === "Escape") close();
-      if (event.key === "ArrowRight") setPage(p => Math.min(count, p+1));
-      if (event.key === "ArrowLeft") setPage(p => Math.max(1, p-1));
-    }
-    window.addEventListener("keydown", navigate);
-    return () => window.removeEventListener("keydown", navigate);
-  }, [count, close]);
-  return <section className="current-deck" role="dialog" aria-modal="true" aria-label="Advantage 360 presentation">
-    {error || <canvas ref={canvas} width={1920} height={1080} aria-label={"Slide " + page} />}
-    <div><button disabled={page === 1} onClick={() => setPage(page-1)}>Previous</button> {page} / {count} <button disabled={page === count} onClick={() => setPage(page+1)}>Next</button> <button onClick={close}>Close</button></div>
-  </section>;
-}
-
 export default function CurrentA360() {
   const [client, setClient] = useState("");
   const [lines, setLines] = useState<ServiceLine[]>([]);
@@ -66,7 +23,7 @@ export default function CurrentA360() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [preview, setPreview] = useState("");
-  const [data, setData] = useState<Uint8Array | null>(null);
+  const [presenting, setPresenting] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const valid = Boolean(client.trim() && lines.length && lines.every(validLine));
   useEffect(() => {
@@ -86,7 +43,7 @@ export default function CurrentA360() {
       "No matching rows found. Include product ID, quantity and prices, or enter lines manually.");
   }
   async function read(file: File) {
-    if (busy || data) return;
+    if (busy || presenting) return;
     setBusy(true);
     setChecked(false);
     setMessage("Reading the agreement on this device…");
@@ -99,7 +56,7 @@ export default function CurrentA360() {
     function paste(event: ClipboardEvent) {
       const file = event.clipboardData?.files[0];
       if (file?.type.startsWith("image/")) { event.preventDefault(); void read(file); }
-      else if (!busy && !data && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) {
+      else if (!busy && !presenting && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) {
         const text = event.clipboardData?.getData("text/plain");
         if (text) append(text);
       }
@@ -114,12 +71,11 @@ export default function CurrentA360() {
     window.scrollTo(0, 0);
   }
   async function output(present: boolean) {
+    if (present) { setMessage(""); setPresenting(true); return; }
     setBusy(true);
     try {
       const { agreementPdf } = await import("@/lib/current-a360-pdf");
-      const pdf = agreementPdf({ client, lines }, present);
-      if (present) setData(new Uint8Array(pdf.output("arraybuffer")));
-      else pdf.save(client.replace(/[^a-z0-9-]+/gi, "-") + "-Advantage-360.pdf");
+      agreementPdf({ client, lines }).save(client.replace(/[^a-z0-9-]+/gi, "-") + "-Advantage-360.pdf");
     } catch (e) { setMessage(e instanceof Error ? e.message : "Could not generate the report."); }
     finally { setBusy(false); }
   }
@@ -129,7 +85,7 @@ export default function CurrentA360() {
       localStorage.setItem(key, JSON.stringify(items)); setRecent(items); setMessage("Saved on this device.");
     } catch { setMessage("Could not save locally. Check available browser storage."); }
   }
-  if (data) return <Slides data={data} close={() => setData(null)} />;
+  if (presenting) return <CurrentA360Presentation client={client} lines={lines} close={() => setPresenting(false)} download={() => void output(false)} busy={busy} error={message} />;
   return <AppShell><main className="current-plan">
     <Link href="/generator/">← Report Generator</Link>
     <h1>Current Client Advantage 360</h1>
